@@ -148,6 +148,34 @@ describe("ensureFreshSession", () => {
   });
 });
 
+describe("refresh timeout", () => {
+  it("passes a timeout signal and treats a timeout as transient (no redirect, no second refresh)", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/auth/refresh") {
+        expect(init?.signal).toBeInstanceOf(AbortSignal);
+        throw new DOMException("timed out", "TimeoutError");
+      }
+      return envelope("INVALID_TOKEN", 401);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(request(OVERVIEW)).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(redirect).not.toHaveBeenCalled();
+    const refreshCalls = fetchMock.mock.calls.filter((c) => String(c[0]) === "/api/auth/refresh");
+    expect(refreshCalls).toHaveLength(1);
+  });
+
+  it("a 504 BACKEND_TIMEOUT from the BFF is a non-fatal refresh error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input) === "/api/auth/refresh" ? envelope("BACKEND_TIMEOUT", 504) : envelope("INVALID_TOKEN", 401),
+      ),
+    );
+    await expect(request(OVERVIEW)).rejects.toMatchObject({ status: 504, code: "BACKEND_TIMEOUT" });
+    expect(redirect).not.toHaveBeenCalled();
+  });
+});
+
 describe("request", () => {
   it("redirects on TOKEN_REVOKED without any refresh", async () => {
     const backend = installBackend({ refreshOutcome: "ok" });

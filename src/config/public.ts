@@ -6,6 +6,9 @@ export const publicConfig = {
   refreshLeewaySeconds: 60,
   // Floor for the proactive refresh timer, so a skewed clock cannot make it spin.
   minRefreshDelaySeconds: 30,
+  // Client-side limit for the refresh call. Longer than the BFF's backend timeout (30 s) on purpose,
+  // so the BFF's 504 normally arrives first. A timeout is a transient failure, never fatal.
+  refreshTimeoutMs: 35000,
   // Lifetime of the alba_mfa cookie: matches the backend's 5-minute mfa_token.
   mfaCookieMaxAgeSeconds: 300,
   totpCodeLength: 6,

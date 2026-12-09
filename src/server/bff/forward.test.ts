@@ -1,5 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { bffMaxBodyBytes, bffSanitizeMaxBytes } from "@/config/server";
+
 import { assertSameOrigin, callBackend, forward } from "./forward";
 
 const SECRET = "s".repeat(32);
@@ -218,9 +220,13 @@ describe("callBackend", () => {
 describe("forward error guard", () => {
   it("returns 500 INTERNAL_ERROR no-store when the body cannot be read", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const req = makeReq("admin/payments", { method: "POST", headers: { origin: ORIGIN } });
-    vi.spyOn(req, "arrayBuffer").mockRejectedValue(new Error("boom"));
-    const res = await forward(req, ["admin", "payments"], null);
+    const broken = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new Error("boom"));
+      },
+    });
+    const req = streamReq("admin/payments", broken);
+    const res = await forward(req, ["admin", "payments"], "t");
     expect(res.status).toBe(500);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect((await res.json()).error.code).toBe("INTERNAL_ERROR");
@@ -247,5 +253,132 @@ describe("assertSameOrigin", () => {
     expect(bad?.status).toBe(403);
     expect((await bad?.json()).error.code).toBe("BAD_ORIGIN");
     expect(assertSameOrigin(makeReq("x"))?.status).toBe(403);
+  });
+});
+
+// A stream that records how much of it the BFF pulled, to prove bodies are not buffered needlessly.
+function countingStream(chunkBytes: number, chunks: number): { stream: ReadableStream<Uint8Array>; pulls: () => number } {
+  let pulled = 0;
+  // highWaterMark 0: nothing is pulled until a consumer actually reads.
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (pulled >= chunks) {
+          controller.close();
+          return;
+        }
+        pulled += 1;
+        controller.enqueue(new Uint8Array(chunkBytes));
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { stream, pulls: () => pulled };
+}
+
+function streamReq(path: string, body: ReadableStream<Uint8Array>, headers: Record<string, string> = {}): Request {
+  return new Request(`${ORIGIN}/api/bff/${path}`, {
+    method: "POST",
+    headers: { origin: ORIGIN, ...headers },
+    body,
+    duplex: "half",
+  } as RequestInit);
+}
+
+describe("forward body limits and early rejection (I-4)", () => {
+  it("rejects an anonymous POST with 401 UNAUTHENTICATED and never consumes the body", async () => {
+    const { stream, pulls } = countingStream(64 * 1024, 100);
+    const res = await forward(streamReq("admin/x", stream), ["admin", "x"], null);
+    expect(res.status).toBe(401);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect((await res.json()).error.code).toBe("UNAUTHENTICATED");
+    expect(pulls()).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps anonymous GET behaviour (forwarded without a token)", async () => {
+    const res = await forward(makeReq("me"), ["me"], null);
+    expect(res.status).toBe(200);
+    expect(sentRequest().headers.get("authorization")).toBeNull();
+  });
+
+  it("rejects an authenticated oversized content-length with 413 without reading the body", async () => {
+    const { stream, pulls } = countingStream(1024, 10);
+    const req = streamReq("admin/x", stream, { "content-length": String(bffMaxBodyBytes + 1) });
+    const res = await forward(req, ["admin", "x"], "t");
+    expect(res.status).toBe(413);
+    expect((await res.json()).error.code).toBe("BODY_TOO_LARGE");
+    expect(pulls()).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("aborts a chunked body that grows past the cap with 413 and stops pulling", async () => {
+    const chunk = 256 * 1024;
+    const { stream, pulls } = countingStream(chunk, 1000);
+    const res = await forward(streamReq("admin/x", stream), ["admin", "x"], "t");
+    expect(res.status).toBe(413);
+    expect((await res.json()).error.code).toBe("BODY_TOO_LARGE");
+    expect(pulls()).toBeLessThanOrEqual(bffMaxBodyBytes / chunk + 2);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("forwards a body exactly at the cap", async () => {
+    const { stream } = countingStream(bffMaxBodyBytes / 4, 4);
+    const res = await forward(streamReq("admin/x", stream), ["admin", "x"], "t");
+    expect(res.status).toBe(200);
+    expect((sentRequest().init.body as ArrayBuffer).byteLength).toBe(bffMaxBodyBytes);
+  });
+
+  it("forwards an empty POST body as an empty buffer", async () => {
+    const req = makeReq("admin/x", { method: "POST", headers: { origin: ORIGIN } });
+    await forward(req, ["admin", "x"], "t");
+    expect((sentRequest().init.body as ArrayBuffer).byteLength).toBe(0);
+  });
+});
+
+describe("backend timeout (I-4)", () => {
+  it("passes an abort signal to fetch", async () => {
+    await forward(makeReq("me"), ["me"], null);
+    expect(sentRequest().init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("returns 504 BACKEND_TIMEOUT no-store when the backend call times out", async () => {
+    fetchMock.mockRejectedValue(new DOMException("timed out", "TimeoutError"));
+    const res = await forward(makeReq("me"), ["me"], null);
+    expect(res.status).toBe(504);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect((await res.json()).error.code).toBe("BACKEND_TIMEOUT");
+  });
+});
+
+describe("forward response sanitizing (I-1)", () => {
+  it("strips ocr_extracted_data from the documents list, nothing else", async () => {
+    fetchMock.mockImplementation(async () =>
+      Response.json({
+        success: true,
+        data: [{ id: "d1", status: "uploaded", ocr_extracted_data: { passport: "X1" } }],
+        meta: { page: 1, per_page: 20, total: 1 },
+      }),
+    );
+    const res = await forward(makeReq("admin/documents?status=uploaded"), ["admin", "documents"], "t");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(await res.json()).toEqual({
+      success: true,
+      data: [{ id: "d1", status: "uploaded" }],
+      meta: { page: 1, per_page: 20, total: 1 },
+    });
+  });
+
+  it("answers 502 RESPONSE_TOO_LARGE for an oversized sensitive list", async () => {
+    fetchMock.mockImplementation(async () =>
+      new Response(JSON.stringify({ success: true, data: [] }), {
+        headers: { "content-type": "application/json", "content-length": String(bffSanitizeMaxBytes + 1) },
+      }),
+    );
+    const res = await forward(makeReq("admin/payments"), ["admin", "payments"], "t");
+    expect(res.status).toBe(502);
+    expect((await res.json()).error.code).toBe("RESPONSE_TOO_LARGE");
   });
 });

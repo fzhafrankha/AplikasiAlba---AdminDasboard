@@ -37,7 +37,13 @@ function isFresh(exp: number | null, staleExp: number | null | undefined): boole
 }
 
 async function callRefresh(): Promise<void> {
-  const res = await fetch(REFRESH_URL, { method: "POST", credentials: "same-origin" });
+  // A timeout rejects with a TimeoutError (not a SessionRefreshError): callers treat it like a
+  // network error, i.e. transient. The refresh is never retried here (the token is one-time-use).
+  const res = await fetch(REFRESH_URL, {
+    method: "POST",
+    credentials: "same-origin",
+    signal: AbortSignal.timeout(publicConfig.refreshTimeoutMs),
+  });
   if (res.ok) return;
   const body: unknown = await res.json().catch(() => null);
   const code = (body as { error?: { code?: unknown } } | null)?.error?.code;

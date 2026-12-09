@@ -15,6 +15,8 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   BODY_TOO_LARGE: "Data yang dikirim terlalu besar.",
   INTERNAL_ERROR: "Terjadi kesalahan pada server. Coba lagi nanti.",
   BAD_ORIGIN: "Permintaan ditolak. Muat ulang halaman.",
+  BACKEND_TIMEOUT: "Server terlalu lama merespons. Coba lagi nanti.",
+  RESPONSE_TOO_LARGE: "Data dari server terlalu besar untuk ditampilkan. Persempit filter, lalu coba lagi.",
   BACKEND_UNAVAILABLE: "Server tidak dapat dihubungi. Coba lagi nanti.",
   BAD_BACKEND_RESPONSE: "Server mengirim respons yang tidak valid. Coba lagi nanti.",
   BAD_RESPONSE_SHAPE: "Data dari server tidak sesuai format yang diharapkan.",

@@ -28,6 +28,25 @@ describe("parseServerConfig", () => {
     expect(config.bffAllowlist.length).toBeGreaterThan(0);
   });
 
+  it.each([
+    "https://CHANGE-ME.invalid/api/v1",
+    "https://api.invalid/api/v1",
+    "https://Backend.INVALID./x",
+  ])("rejects the unset placeholder host %s with a clear message", (url) => {
+    const run = (): unknown =>
+      parseServerConfig({ ALBA_API_BASE_URL: url, ALBA_BFF_SHARED_SECRET: "a".repeat(32) });
+    expect(run).toThrow(/ALBA_API_BASE_URL belum diatur/);
+  });
+
+  it("accepts hosts that merely contain 'invalid'", () => {
+    expect(
+      parseServerConfig({
+        ALBA_API_BASE_URL: "https://invalid-host.example.com/api/v1",
+        ALBA_BFF_SHARED_SECRET: "a".repeat(32),
+      }).apiBaseUrl,
+    ).toBe("https://invalid-host.example.com/api/v1");
+  });
+
   it("does not read env when the module is imported", async () => {
     await expect(import("./server")).resolves.toBeDefined();
   });

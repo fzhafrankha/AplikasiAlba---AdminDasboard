@@ -1,6 +1,8 @@
-import { getServerConfig } from "@/config/server";
+import { bffBackendTimeoutMs, bffMaxBodyBytes, getServerConfig } from "@/config/server";
 
 import { isAllowed, normalizePath } from "./allowlist";
+import { declaredLengthExceeds, readLimited } from "./limited-body";
+import { sanitizeListResponse } from "./sanitize";
 
 const SAFE_METHODS = new Set(["GET", "HEAD"]);
 const CLIENT_HEADER_PREFIX = "x-alba-";
@@ -69,8 +71,16 @@ export async function callBackend(
 
   const url = `${config.apiBaseUrl.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
   try {
-    return await fetch(url, { ...init, headers, redirect: "manual" });
-  } catch {
+    return await fetch(url, {
+      ...init,
+      headers,
+      redirect: "manual",
+      signal: AbortSignal.timeout(bffBackendTimeoutMs),
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === "TimeoutError") {
+      return errorResponse(504, "BACKEND_TIMEOUT", "Backend terlalu lama merespons.");
+    }
     return errorResponse(502, "BACKEND_UNAVAILABLE", "Backend tidak dapat dihubungi.");
   }
 }
@@ -107,6 +117,10 @@ export function relayResponse(upstream: Response): Response {
   });
 }
 
+function bodyTooLarge(): Response {
+  return errorResponse(413, "BODY_TOO_LARGE", "Data yang dikirim terlalu besar.");
+}
+
 export function forward(
   req: Request,
   path: string[],
@@ -126,9 +140,16 @@ async function forwardUnguarded(
   if (normalized === null || !isAllowed(method, joined)) {
     return errorResponse(404, "ROUTE_NOT_FOUND", "Rute tidak ditemukan.");
   }
-  if (!SAFE_METHODS.has(method)) {
+  const mutating = !SAFE_METHODS.has(method);
+  if (mutating) {
     const badOrigin = assertSameOrigin(req);
     if (badOrigin) return badOrigin;
+    // Origin can be forged by a non-browser client: without a session the backend would answer
+    // 401 anyway, so refuse before buffering any body.
+    if (!accessToken) {
+      return errorResponse(401, "UNAUTHENTICATED", "Anda belum login. Silakan masuk kembali.");
+    }
+    if (declaredLengthExceeds(req.headers, bffMaxBodyBytes)) return bodyTooLarge();
   }
 
   const headers = new Headers();
@@ -137,12 +158,21 @@ async function forwardUnguarded(
     if (value) headers.set(name, value);
   }
   const init: RequestInit = { method, headers };
-  if (!SAFE_METHODS.has(method)) init.body = await req.arrayBuffer();
+  if (mutating) {
+    // content-length can be absent or wrong, so the stream itself is size-limited too.
+    const body = await readLimited(req.body, bffMaxBodyBytes);
+    if (body === null) return bodyTooLarge();
+    init.body = body.buffer;
+  }
 
   const backendPath = normalized.split("/").map(encodeURIComponent).join("/");
   const upstream = await callBackend(`${backendPath}${new URL(req.url).search}`, init, {
     accessToken,
     req,
   });
-  return relayResponse(upstream);
+  const safe = await sanitizeListResponse(method, normalized, upstream);
+  if ("tooLarge" in safe) {
+    return errorResponse(502, "RESPONSE_TOO_LARGE", "Respons backend terlalu besar.");
+  }
+  return relayResponse(safe);
 }
