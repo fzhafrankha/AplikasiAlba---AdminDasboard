@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseServerConfig } from "./server";
 
@@ -25,10 +25,40 @@ describe("parseServerConfig", () => {
     });
     expect(config.apiBaseUrl).toBe(API_URL);
     expect(config.bffSecret).toBe("a".repeat(32));
-    expect(config.bffAllowlist).toEqual([]);
+    expect(config.bffAllowlist.length).toBeGreaterThan(0);
   });
 
   it("does not read env when the module is imported", async () => {
     await expect(import("./server")).resolves.toBeDefined();
+  });
+});
+
+describe("getServerConfig", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("falls back to process.env and memoizes the result", async () => {
+    vi.stubEnv("ALBA_API_BASE_URL", API_URL);
+    vi.stubEnv("ALBA_BFF_SHARED_SECRET", "a".repeat(32));
+    const { getServerConfig } = await import("./server");
+
+    const first = getServerConfig();
+    expect(first.apiBaseUrl).toBe(API_URL);
+
+    vi.stubEnv("ALBA_API_BASE_URL", "http://other/api/v1");
+    expect(getServerConfig()).toBe(first);
+  });
+
+  it("does not cache a failed parse", async () => {
+    vi.stubEnv("ALBA_API_BASE_URL", "");
+    vi.stubEnv("ALBA_BFF_SHARED_SECRET", "");
+    const { getServerConfig } = await import("./server");
+    expect(() => getServerConfig()).toThrow();
+
+    vi.stubEnv("ALBA_API_BASE_URL", API_URL);
+    vi.stubEnv("ALBA_BFF_SHARED_SECRET", "a".repeat(32));
+    expect(getServerConfig().apiBaseUrl).toBe(API_URL);
   });
 });

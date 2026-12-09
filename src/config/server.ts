@@ -5,8 +5,29 @@ export type AllowRule = { method: string; pattern: RegExp };
 
 const MIN_SECRET_LENGTH = 32;
 
-// Filled in by Task 2 (BFF proxy allowlist).
-const BFF_ALLOWLIST: readonly AllowRule[] = [];
+// Paths relative to /api/v1, matched against the normalized path (no leading or
+// trailing slash, no "." / ".." / empty segments). Anything not listed is a 404.
+// auth/* is deliberately absent: login/refresh/logout have their own routes.
+const BFF_ALLOWLIST: readonly AllowRule[] = [
+  ...(["GET", "POST", "PATCH", "PUT", "DELETE"] as const).map((method) => ({
+    method,
+    pattern: /^admin\/.+$/,
+  })),
+  { method: "GET", pattern: /^me$/ },
+  { method: "POST", pattern: /^uploads\/presign$/ },
+  { method: "GET", pattern: /^bookings\/[^/]+$/ },
+  { method: "POST", pattern: /^bookings\/[^/]+\/cancel$/ },
+  ...(["GET", "POST", "PATCH", "DELETE"] as const).map((method) => ({
+    method,
+    pattern: /^tour-schedules(\/.+)?$/,
+  })),
+  { method: "GET", pattern: /^trips\/[^/]+$/ },
+  { method: "GET", pattern: /^tour-guides$/ },
+  { method: "GET", pattern: /^visa-requirements$/ },
+  { method: "GET", pattern: /^chat-rooms(\/.+)?$/ },
+  { method: "POST", pattern: /^chat-rooms(\/.+)?$/ },
+  { method: "POST", pattern: /^ws\/ticket$/ },
+];
 
 const envSchema = z.object({
   ALBA_API_BASE_URL: z.string().url(),
