@@ -495,6 +495,34 @@ describe("connection status", () => {
   });
 });
 
+describe("unconfigured realtime (I-2)", () => {
+  const original = publicConfig.wsBaseUrl;
+  afterEach(() => {
+    Object.defineProperty(publicConfig, "wsBaseUrl", { value: original, configurable: true, writable: true });
+  });
+
+  it("names NEXT_PUBLIC_ALBA_WS_URL, has no reconnect button, never asks for a ticket and keeps polling", async () => {
+    Object.defineProperty(publicConfig, "wsBaseUrl", { value: "ws://localhost:8080/api/v1/ws", configurable: true, writable: true });
+    vi.stubGlobal("location", { hostname: "admin.example.com", protocol: "https:" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderWithClient(<SupportPage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(screen.getByText("Chat realtime tidak dikonfigurasi")).toBeTruthy();
+    expect(screen.getByText(/NEXT_PUBLIC_ALBA_WS_URL/)).toBeTruthy();
+    expect(screen.queryByText("Koneksi terputus")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sambungkan ulang" })).toBeNull();
+    expect(ticketN).toBe(0);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    const before = callsTo(INBOX).length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(publicConfig.pollIntervalMs);
+    });
+    expect(callsTo(INBOX).length).toBeGreaterThan(before);
+  });
+});
+
 describe("assign", () => {
   it("takes over an unassigned room with exactly one POST even on double click", async () => {
     search = new URLSearchParams(`room=${ROOM_A}`);

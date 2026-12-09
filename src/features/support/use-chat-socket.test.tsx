@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { publicConfig } from "@/config/public";
 import { setRedirectToLogin } from "@/lib/api";
 
 import {
@@ -270,5 +271,59 @@ describe("useChatSocket", () => {
       expect(FakeWebSocket.live()).toHaveLength(0);
       expect(fetchMock).toHaveBeenCalled();
     });
+  });
+});
+
+describe("useChatSocket WebSocket URL guard (I-2)", () => {
+  const original = publicConfig.wsBaseUrl;
+  function setWs(url: string): void {
+    Object.defineProperty(publicConfig, "wsBaseUrl", { value: url, configurable: true, writable: true });
+  }
+  function setPage(hostname: string, protocol: string): void {
+    vi.stubGlobal("location", { hostname, protocol });
+  }
+  afterEach(() => setWs(original));
+
+  it.each([
+    ["localhost base on a deployed page", "ws://localhost:8080/api/v1/ws", "admin.example.com", "https:"],
+    ["127.0.0.1 base on a deployed page", "ws://127.0.0.1:8080/ws", "admin.example.com", "http:"],
+    ["ws: base on an https page", "ws://api.example.com/api/v1/ws", "admin.example.com", "https:"],
+    ["unparseable base", "not a url", "admin.example.com", "https:"],
+    ["http scheme base", "https://api.example.com/api/v1/ws", "admin.example.com", "https:"],
+  ])("refuses %s: no ticket, no socket, terminal unconfigured, no timers", async (_n, base, host, proto) => {
+    setWs(base);
+    setPage(host, proto);
+    const { result } = renderHook(() => useChatSocket());
+    await flush();
+    expect(result.current.status).toBe("unconfigured");
+    expect(tickets()).toBe(0);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    act(() => result.current.reconnect());
+    await flush(WS_MAX_DELAY_MS * 10);
+    expect(result.current.status).toBe("unconfigured");
+    expect(tickets()).toBe(0);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("connects with a valid wss: base on a deployed https page", async () => {
+    setWs("wss://api.example.com/api/v1/ws");
+    setPage("admin.example.com", "https:");
+    const { result } = renderHook(() => useChatSocket());
+    await flush();
+    expect(tickets()).toBe(1);
+    expect(FakeWebSocket.last.url).toBe("wss://api.example.com/api/v1/ws?ticket=T1");
+    act(() => FakeWebSocket.last.accept());
+    expect(result.current.status).toBe("open");
+  });
+
+  it("connects with a localhost ws: base on a localhost page", async () => {
+    setWs("ws://localhost:8080/api/v1/ws");
+    setPage("localhost", "http:");
+    const { result } = renderHook(() => useChatSocket());
+    await flush();
+    expect(tickets()).toBe(1);
+    act(() => FakeWebSocket.last.accept());
+    expect(result.current.status).toBe("open");
   });
 });
