@@ -59,6 +59,8 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 }
 
 function MismatchWarning({ payment }: { payment: Payment }): React.JSX.Element | null {
+  // An approval prompt: only while the payment still awaits verification.
+  if (payment.status !== QUEUE_STATUS) return null;
   const diff = amountDifference(payment.transferred_amount, payment.amount);
   if (isZeroAmount(diff)) return null;
   return (

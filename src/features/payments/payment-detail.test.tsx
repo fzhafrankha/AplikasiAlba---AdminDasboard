@@ -526,3 +526,26 @@ describe("ruling 18", () => {
     expect(client.getQueryState(["admin", "refunds", "list"])?.isInvalidated).toBe(true);
   });
 });
+
+describe("mismatch alert is an approval prompt", () => {
+  const MISMATCH = { amount: "1500000", transferred_amount: "1499999" };
+
+  it("shows for a submitted payment", async () => {
+    current = { ...SUBMITTED, ...MISMATCH };
+    mount();
+    expect((await screen.findByRole("alert")).textContent).toContain("sebelum menyetujui");
+  });
+
+  it.each([["rejected"], ["paid"], ["refunded"], ["partially_refunded"]])(
+    "is gone for a %s payment, but both amounts are still shown",
+    async (status) => {
+      current = { ...SUBMITTED, ...MISMATCH, status };
+      mount();
+      const transfer = await screen.findByRole("region", { name: "Data transfer" });
+      expect(within(transfer).getByText("Rp 1.500.000")).toBeTruthy();
+      expect(within(transfer).getByText("Rp 1.499.999")).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByText(/sebelum menyetujui/)).toBeNull();
+    },
+  );
+});
