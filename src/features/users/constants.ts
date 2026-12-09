@@ -9,7 +9,6 @@ export const PASSWORD_MAX_LENGTH = 72;
 export const NAME_MAX_LENGTH = 255;
 export const EMAIL_MAX_LENGTH = 255;
 
-export const DISPLAY_TIME_ZONE = "Asia/Jakarta";
 export const DISPLAY_LOCALE = "id-ID";
 
 // Order is the backend's canonical order (authn.AdminRoles); requests send sub-roles in this order.

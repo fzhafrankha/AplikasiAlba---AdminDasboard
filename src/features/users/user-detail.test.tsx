@@ -16,6 +16,7 @@ import { bodyOf, callsTo, fail, ok, renderWithClient, routeFetch, slow } from ".
 import {
   ACTIVITY_TRAVELLER, ADMIN_ID, MEVIEW_ADMIN, MEVIEW_SELF, MEVIEW_TRAVELLER, SELF_ID, TRAVELLER_ID,
 } from "./test-fixtures";
+import { formatDateTime } from "./labels";
 import { UserDetailPage } from "./user-detail-page";
 
 const OPS: Permission[] = ["users.read", "users.write"];
@@ -371,5 +372,98 @@ describe("admin sub-roles", () => {
     await userEvent.click(screen.getByRole("button", { name: "Simpan sub-role" }));
     await userEvent.click(screen.getByRole("button", { name: "Ya, simpan sub-role" }));
     await waitFor(() => expect(screen.getByText("Pengguna ini bukan admin.")).toBeTruthy());
+  });
+});
+
+describe("confirmations always show, and send, exactly what is selected", () => {
+  it("admin sub-roles: text lists current, new, added, removed and sessions revoked", async () => {
+    me = MEVIEW_ADMIN; // current: support
+    mount(ADMIN_ID);
+    await userEvent.click(await screen.findByLabelText("Ops"));
+    await userEvent.click(screen.getByLabelText("Support"));
+    await userEvent.click(screen.getByRole("button", { name: "Simpan sub-role" }));
+    const text = screen.getByRole("alertdialog").textContent ?? "";
+    expect(text).toContain("Peran saat ini: Support.");
+    expect(text).toContain("Peran baru: Ops.");
+    expect(text).toContain("Ditambah: Ops.");
+    expect(text).toContain("Dicabut: Support.");
+    expect(text).toMatch(/sesi.*dicabut/i);
+  });
+
+  it("admin sub-roles: editing the selection closes the confirmation, no PATCH; reopening shows and sends the NEW roles", async () => {
+    me = MEVIEW_ADMIN;
+    mount(ADMIN_ID);
+    await userEvent.click(await screen.findByLabelText("Ops"));
+    await userEvent.click(screen.getByRole("button", { name: "Simpan sub-role" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain("Dicabut: -");
+    await userEvent.click(screen.getByLabelText("Finance"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(callsTo("PATCH").length).toBe(0);
+    await userEvent.click(screen.getByRole("button", { name: "Simpan sub-role" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("Peran baru: Finance, Support, Ops.");
+    expect(dialog.textContent).toContain("Ditambah: Finance, Ops.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ya, simpan sub-role" }));
+    await waitFor(() => expect(callsTo("PATCH").length).toBe(1));
+    expect(bodyOf(`PATCH ${detailKey(ADMIN_ID, "/admin-roles")}`)).toEqual({ admin_roles: ["finance", "support", "ops"] });
+  });
+
+  it("role change: text shows current and new role; editing the select closes it; the body matches the reopened text", async () => {
+    mount(TRAVELLER_ID);
+    await userEvent.selectOptions(await screen.findByLabelText("Role baru"), "tour_guide");
+    await userEvent.click(screen.getByRole("button", { name: "Ubah role" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain("Role saat ini: Traveller. Role baru: Pemandu wisata.");
+    await userEvent.selectOptions(screen.getByLabelText("Role baru"), "admin");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(callsTo("PATCH").length).toBe(0);
+    const group = screen.getByRole("group", { name: "Sub-role untuk role admin" });
+    await userEvent.click(within(group).getByLabelText("Finance"));
+    await userEvent.click(screen.getByRole("button", { name: "Ubah role" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("Role baru: Admin. Sub-role: Finance.");
+    // editing a sub-role with the confirmation open closes it as well
+    await userEvent.click(within(group).getByLabelText("Ops"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(callsTo("PATCH").length).toBe(0);
+    await userEvent.click(screen.getByRole("button", { name: "Ubah role" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain("Sub-role: Finance, Ops.");
+    await userEvent.click(screen.getByRole("button", { name: "Ya, ubah role" }));
+    await waitFor(() => expect(callsTo("PATCH").length).toBe(1));
+    expect(bodyOf(`PATCH ${detailKey(TRAVELLER_ID, "/role")}`)).toEqual({ role: "admin", admin_roles: ["finance", "ops"] });
+  });
+
+  it("status change: text shows current and new status and what is sent matches", async () => {
+    mount(TRAVELLER_ID);
+    await userEvent.click(await screen.findByRole("button", { name: "Tangguhkan" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain("Status saat ini: Aktif. Status baru: Ditangguhkan.");
+    await userEvent.click(screen.getByRole("button", { name: "Ya, tangguhkan" }));
+    await waitFor(() => expect(bodyOf(`PATCH ${detailKey(TRAVELLER_ID)}`)).toEqual({ status: "suspended" }));
+  });
+
+  it("status change: picking the other disabling action replaces the confirmation with its own text", async () => {
+    mount(TRAVELLER_ID);
+    await userEvent.click(await screen.findByRole("button", { name: "Tangguhkan" }));
+    await userEvent.click(screen.getByRole("button", { name: "Nonaktifkan" }));
+    const dialogs = screen.getAllByRole("alertdialog");
+    expect(dialogs.length).toBe(1);
+    expect(dialogs[0]?.textContent).toContain("Status baru: Nonaktif.");
+  });
+});
+
+describe("timestamps use the browser time zone", () => {
+  const originalTz = process.env.TZ;
+  afterEach(() => {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  });
+
+  it("follows the zone of the runtime, whatever it is (no forced zone)", () => {
+    const iso = "2026-12-08T10:00:00Z";
+    process.env.TZ = "America/New_York"; // UTC-5 in December
+    expect(formatDateTime(iso)).toContain("05.00");
+    process.env.TZ = "Asia/Tokyo"; // UTC+9
+    expect(formatDateTime(iso)).toContain("19.00");
+    expect(formatDateTime(null)).toBe("-");
+    expect(formatDateTime("not-a-date")).toBe("not-a-date");
   });
 });

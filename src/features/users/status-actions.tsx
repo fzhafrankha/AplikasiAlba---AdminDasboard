@@ -66,7 +66,7 @@ export function StatusActions({ user, isSelf }: { user: UserView; isSelf: boolea
       {confirming !== null ? (
         <ConfirmPanel
           title={`${DISABLING[confirming].title} ${user.name}?`}
-          description={`${REASONS.sessionsRevoked} Akun tidak dapat login sampai diaktifkan kembali.`}
+          description={`Status saat ini: ${labelFor(STATUS_LABELS, user.status)}. Status baru: ${labelFor(STATUS_LABELS, confirming)}. ${REASONS.sessionsRevoked} Akun tidak dapat login sampai diaktifkan kembali.`}
           confirmLabel={DISABLING[confirming].confirm}
           pending={action.pending}
           onConfirm={() => void confirm(confirming)}

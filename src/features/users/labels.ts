@@ -1,4 +1,4 @@
-import { DISPLAY_LOCALE, DISPLAY_TIME_ZONE } from "./constants";
+import { DISPLAY_LOCALE } from "./constants";
 
 // Indonesian display labels; unknown keys fall back to the raw key.
 export const ROLE_LABELS: Readonly<Record<string, string>> = {
@@ -36,12 +36,11 @@ export function labelFor(labels: Readonly<Record<string, string>>, key: string):
   return Object.hasOwn(labels, key) ? (labels[key] as string) : key;
 }
 
-const DATE_TIME = new Intl.DateTimeFormat(DISPLAY_LOCALE, { dateStyle: "medium", timeStyle: "short", timeZone: DISPLAY_TIME_ZONE });
-
 export function formatDateTime(iso: string | null): string {
   if (iso === null) return "-";
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : DATE_TIME.format(date);
+  // Browser (runtime) time zone, same as the other areas; the formatter is built per call so it follows it.
+  return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(DISPLAY_LOCALE, { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
 // Why a control is unavailable; shown as helper text and in `title`.
