@@ -15,6 +15,7 @@ import { authErrorMessage, FALLBACK_AUTH_ERROR } from "./messages";
 import { MfaForm } from "./mfa-form";
 import { type LoginValues, loginResultSchema, loginSchema, totpSetupResultSchema } from "./schemas";
 import { TotpSetup } from "./totp-setup";
+import { useHydrated } from "./use-hydrated";
 
 const HOME_PATH = "/";
 const SESSION_URL = "/api/auth/session";
@@ -27,6 +28,7 @@ type Step =
 
 export function LoginForm(): React.JSX.Element {
   const router = useRouter();
+  const hydrated = useHydrated();
   const [step, setStep] = useState<Step>({ kind: "credentials" });
   const [error, setError] = useState<string | null>(null);
   const {
@@ -82,7 +84,7 @@ export function LoginForm(): React.JSX.Element {
       </CardHeader>
       <CardContent>
         {step.kind === "credentials" ? (
-          <form onSubmit={handleSubmit(submit)} noValidate className="flex flex-col gap-4">
+          <form method="post" onSubmit={handleSubmit(submit)} noValidate className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="identifier">Email atau nomor HP</Label>
               <Input id="identifier" autoComplete="username" {...register("identifier")} />
@@ -98,7 +100,7 @@ export function LoginForm(): React.JSX.Element {
                 {error}
               </p>
             ) : null}
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={!hydrated || isSubmitting}>
               Masuk
             </Button>
           </form>

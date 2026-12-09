@@ -12,6 +12,7 @@ import { ApiError, request } from "@/lib/api";
 
 import { authErrorMessage } from "./messages";
 import { type MfaCodeValues, mfaCodeSchema } from "./schemas";
+import { useHydrated } from "./use-hydrated";
 
 type Props = {
   onVerified: () => void;
@@ -23,6 +24,7 @@ const LOCKED_CODE = "TOO_MANY_MFA_ATTEMPTS";
 const EXPIRED_CODES = new Set(["INVALID_MFA_TOKEN", "MFA_NOT_SETUP", "MFA_ALREADY_ENABLED"]);
 
 export function MfaForm({ onVerified, onExpired }: Props): React.JSX.Element {
+  const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
   const {
@@ -52,7 +54,7 @@ export function MfaForm({ onVerified, onExpired }: Props): React.JSX.Element {
 
   const message = errors.code?.message ?? error;
   return (
-    <form onSubmit={handleSubmit(submit)} noValidate className="flex flex-col gap-4">
+    <form method="post" onSubmit={handleSubmit(submit)} noValidate className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <Label htmlFor="mfa-code">Kode verifikasi {publicConfig.totpCodeLength} digit</Label>
         <Input
@@ -70,7 +72,7 @@ export function MfaForm({ onVerified, onExpired }: Props): React.JSX.Element {
           </p>
         ) : null}
       </div>
-      <Button type="submit" disabled={locked || isSubmitting}>
+      <Button type="submit" disabled={!hydrated || locked || isSubmitting}>
         Verifikasi
       </Button>
     </form>
