@@ -20,6 +20,9 @@ export const publicConfig = {
   moneySymbols: { IDR: "Rp" } as Readonly<Record<string, string>>,
   // Decimal.js significant-digit ceiling for money arithmetic (default 20 would round big sums).
   moneyDecimalPrecision: 60,
+  // Browser connects to the chat WebSocket directly (not through the BFF). Inlined at build time:
+  // set NEXT_PUBLIC_ALBA_WS_URL before `next build`; production needs wss://.
+  wsBaseUrl: process.env.NEXT_PUBLIC_ALBA_WS_URL ?? "ws://localhost:8080/api/v1/ws",
   cookieNames: {
     access: "alba_at",
     refresh: "alba_rt",
