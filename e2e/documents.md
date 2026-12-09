@@ -24,7 +24,7 @@ As the seeded traveller (`login(TRAVELLER)` gives the token), create two documen
 | D1 | `POST /uploads/presign` `{ "purpose": "document", "content_type": "image/png", "size_bytes": <n> }` (purpose `document` is traveller-only) -> `{ file_key, upload_url, headers }` | Presigned upload |
 | D2 | `PUT <upload_url>` with the returned `headers` and the PNG bytes (seed.mjs `PNG`) | 200 from storage (SeaweedFS `:9000`) |
 | D3 | `POST /documents` `{ "type": "passport", "file_key": "<file_key>" }` | Document A `uploaded` (image) |
-| D4 | Repeat D1-D3 with `content_type: "application/pdf"` (a tiny valid PDF) and `type: "visa"` | Document B `uploaded` (PDF) |
+| D4 | Repeat D1-D3 with `content_type: "application/pdf"` (a real minimal PDF starting `%PDF-`; the backend only checks the stored content type and size, but keep the file valid) and `type: "visa"` | Document B `uploaded` (PDF) |
 | D5 (optional) | Repeat once more with `type: "identity_card"` | Document C, to test verify and reject separately |
 
 ## Steps (browser, `mcp__obscura__*`)
@@ -51,3 +51,4 @@ Wrap `window.fetch` with `browser_evaluate` (counter per URL) before the steps t
 | 16 | Stale tab: open the panel of a document, review it through the API, then submit the form in the browser | The backend still accepts a re-review (it does not check the old status): the notice appears; no crash. If a 404 `DOCUMENT_NOT_FOUND` is returned (document deleted by the traveller) the alert "Dokumen tidak ditemukan." appears |
 | 17 | Log out, log in as `finance`, open `/documents` | "Tidak punya akses"; no `/api/bff/admin/documents` request at all |
 | 18 | Backend failure: `scripts/dev-backend.sh stop`, reload `/documents` | Alert "Server tidak dapat dihubungi. Coba lagi nanti." with "Coba lagi"; at most 2 requests then none |
+| 19 | As `support` open `/documents/abc`; as `finance` open `/documents/abc` | `support`: the 404 page (no nested route exists); `finance`: "Tidak punya akses" and no `/api/bff/admin/documents` request |

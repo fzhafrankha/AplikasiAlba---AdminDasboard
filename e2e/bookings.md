@@ -21,8 +21,8 @@ schedule a second time (`409 DUPLICATE_BOOKING`), so create a second schedule fi
 |---|------|--------|
 | D1 | As the seeded guide: `POST /tour-schedules` (same body as seed.mjs, e.g. `date` = today + 25 days, `capacity` 3, `price` "1500000", `title` "QA cancel tour", `destination_id` = `catalog.destinationId`), then `POST /tour-schedules/{id}/publish` | Schedule S2 (published, starts well over 2 h ahead) |
 | D2 | As the seeded traveller: `POST /bookings` `{ "tour_schedule_id": S2, "participant_count": 2 }` | Booking Q `pending` (unpaid). Needed for steps 10-12 |
-| D3 | Repeat D1 as schedule S3, then `POST /bookings` for S3 as the traveller; `POST /bookings/{id}/payment-proofs` (same body as seed.mjs, `Idempotency-Key` header, proof via `presignUpload(TRAV, "payment_proof")`); as `super_admin`: `POST /admin/payments/{paymentId}/approve` `{ "note": "qa" }` | Booking R `confirmed` (paid). Needed for steps 6-9 |
-| D4 (optional) | A second booking of the same kind as R | Booking T, for the "override 0" check (step 9) |
+| D3 | Repeat D1 as schedule S3 (own `date`, e.g. today + 30 days; the backend has no overlap check but keep dates distinct), then `POST /bookings` for S3 as the traveller with `participant_count: 2`; `POST /bookings/{id}/payment-proofs` (same body as seed.mjs, `Idempotency-Key` header, proof via `presignUpload(TRAV, "payment_proof")`, but `transferred_amount` = `total_price` of the booking = 2 x 1500000 = "3000000"); as `super_admin`: `POST /admin/payments/{paymentId}/approve` `{ "note": "qa" }` | Booking R `confirmed` (paid, 2 participants). Needed for steps 5-10 |
+| D4 (optional) | Booking T for the "override 0" check (step 9): it needs its OWN schedule S4 (D1 with date today + 35 days), because a second booking by the same traveller on S3 returns `409 DUPLICATE_BOOKING`; then repeat the D3 booking, proof and approval on S4 | Booking T `confirmed` (paid) |
 
 ## Steps (browser, `mcp__obscura__*`)
 
