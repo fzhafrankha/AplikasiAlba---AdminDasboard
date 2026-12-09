@@ -411,3 +411,118 @@ describe("status display", () => {
     expect(screen.getByText("Rp 150.000")).toBeTruthy(); // commission
   });
 });
+
+describe("confirmation reflects exactly what is on screen", () => {
+  it("reject: editing the reason closes the confirmation, nothing is sent, re-confirming sends the NEW reason", async () => {
+    postResponse = () => {
+      current = { ...SUBMITTED, status: "rejected" };
+      return envelope(current);
+    };
+    const user = userEvent.setup();
+    mount();
+    const reason = await screen.findByLabelText("Alasan penolakan");
+    await user.type(reason, "Alasan lama");
+    await user.click(screen.getByRole("button", { name: "Tolak pembayaran" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Alasan lama");
+    await user.type(reason, " dan baru");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ya, tolak pembayaran" })).toBeNull();
+    expect(posts()).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Tolak pembayaran" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("Alasan lama dan baru");
+    await user.click(screen.getByRole("button", { name: "Ya, tolak pembayaran" }));
+    await screen.findByText("Pembayaran ditolak.");
+    expect(posts()).toHaveLength(1);
+    expect(JSON.parse(posts()[0]?.body ?? "{}")).toEqual({ reason: "Alasan lama dan baru" });
+  });
+
+  type User = ReturnType<typeof userEvent.setup>;
+  type SentRefund = { percent: number; reason: string; refund_account: { bank_name: string; account_number: string; account_holder: string } };
+  const EDITS: Array<[string, (user: User) => Promise<void>, string, (body: SentRefund) => unknown, unknown]> = [
+    [
+      "account number",
+      (user) => user.type(screen.getByLabelText("Nomor rekening tujuan"), "9"),
+      "55512349",
+      (b) => b.refund_account.account_number,
+      "55512349",
+    ],
+    [
+      "percent",
+      async (user) => {
+        await user.clear(screen.getByLabelText("Persentase refund (%)"));
+        await user.type(screen.getByLabelText("Persentase refund (%)"), "25");
+      },
+      "25%",
+      (b) => b.percent,
+      25,
+    ],
+    [
+      "reason",
+      (user) => user.type(screen.getByLabelText("Alasan refund"), " baru"),
+      "Itikad baik baru",
+      (b) => b.reason,
+      "Itikad baik baru",
+    ],
+    ["bank", (user) => user.type(screen.getByLabelText("Nama bank tujuan"), "X"), "BCAX", (b) => b.refund_account.bank_name, "BCAX"],
+    [
+      "holder",
+      (user) => user.type(screen.getByLabelText("Nama pemilik rekening tujuan"), "X"),
+      "Siti AminahX",
+      (b) => b.refund_account.account_holder,
+      "Siti AminahX",
+    ],
+  ];
+  it.each(EDITS)("refund: editing the %s closes the confirmation and the NEW value is what is sent", async (_name, edit, shown, pick, expected) => {
+    current = PAID_HERE;
+    postResponse = () => envelope({ requested: true });
+    const user = userEvent.setup();
+    mount();
+    await screen.findByRole("button", { name: "Ajukan refund" });
+    await user.type(screen.getByLabelText("Persentase refund (%)"), "50");
+    await user.type(screen.getByLabelText("Alasan refund"), "Itikad baik");
+    await user.type(screen.getByLabelText("Nama bank tujuan"), "BCA");
+    await user.type(screen.getByLabelText("Nomor rekening tujuan"), "5551234");
+    await user.type(screen.getByLabelText("Nama pemilik rekening tujuan"), "Siti Aminah");
+    await user.type(screen.getByLabelText("Kode SWIFT (opsional)"), "CENAIDJA");
+    await user.click(screen.getByRole("button", { name: "Ajukan refund" }));
+    const first = (await screen.findByRole("alertdialog")).textContent ?? "";
+    for (const text of ["50%", "BCA", "Siti Aminah", "5551234", "CENAIDJA", "Itikad baik"]) expect(first).toContain(text);
+    await edit(user);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(posts()).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Ajukan refund" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain(shown);
+    await user.click(screen.getByRole("button", { name: "Ya, ajukan refund" }));
+    await screen.findByText("Permintaan refund dibuat.");
+    expect(posts()).toHaveLength(1);
+    expect(pick(JSON.parse(posts()[0]?.body ?? "{}") as SentRefund)).toBe(expected);
+  });
+});
+
+describe("ruling 18", () => {
+  it("hides commission rows for a rejected payment whose commission fields are zero", async () => {
+    current = { ...SUBMITTED, status: "rejected", reviewed_at: "2026-12-09T03:00:00Z", review_note: "Buram", commission_rate: "0", commission_amount: "0", payout_amount: "0" };
+    mount();
+    await screen.findByText("Buram");
+    for (const label of ["Komisi", "Jumlah komisi", "Untuk tour guide"]) expect(screen.queryByText(label)).toBeNull();
+  });
+
+  it("invalidates the refunds area after a successful direct refund", async () => {
+    current = PAID_HERE;
+    postResponse = () => envelope({ requested: true });
+    const user = userEvent.setup();
+    mount();
+    client.setQueryData(["admin", "refunds", "list"], { items: [] });
+    await screen.findByRole("button", { name: "Ajukan refund" });
+    await user.type(screen.getByLabelText("Persentase refund (%)"), "10");
+    await user.type(screen.getByLabelText("Alasan refund"), "Itikad baik");
+    await user.type(screen.getByLabelText("Nama bank tujuan"), "BCA");
+    await user.type(screen.getByLabelText("Nomor rekening tujuan"), "5551234");
+    await user.type(screen.getByLabelText("Nama pemilik rekening tujuan"), "Siti Aminah");
+    await user.click(screen.getByRole("button", { name: "Ajukan refund" }));
+    await user.click(await screen.findByRole("button", { name: "Ya, ajukan refund" }));
+    await screen.findByText("Permintaan refund dibuat.");
+    expect(client.getQueryState(["admin", "refunds", "list"])?.isInvalidated).toBe(true);
+  });
+});

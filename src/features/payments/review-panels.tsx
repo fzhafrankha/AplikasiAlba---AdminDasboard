@@ -82,7 +82,10 @@ function RejectPanel({ submit, pending }: { submit: Submit; pending: boolean }):
         error={error}
         hint={`${PAYMENT_LIMITS.rejectReason.min}-${PAYMENT_LIMITS.rejectReason.max} karakter. Alasan dikirim ke traveller.`}
       >
-        <TextArea id="reject-reason" value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={error ? true : undefined} />
+        <TextArea id="reject-reason" value={reason} onChange={(e) => {
+            setReason(e.target.value);
+            setConfirmed(null); // the confirmation must always show what will be sent
+          }} aria-invalid={error ? true : undefined} />
       </Field>
       <Button type="submit" variant="destructive" disabled={pending} className="w-fit">
         Tolak pembayaran
@@ -90,7 +93,7 @@ function RejectPanel({ submit, pending }: { submit: Submit; pending: boolean }):
       {confirmed !== null ? (
         <ConfirmBar
           title="Konfirmasi penolakan"
-          message="Pembayaran akan ditolak dan booking kembali ke status menunggu pembayaran. Lanjutkan?"
+          message={`Pembayaran akan ditolak dan booking kembali ke status menunggu pembayaran. Alasan yang dikirim ke traveller: "${confirmed}". Lanjutkan?`}
           confirmLabel="Ya, tolak pembayaran"
           pending={pending}
           onConfirm={() => void confirm()}
@@ -110,14 +113,22 @@ export function ReviewPanel({ submit, pending }: { submit: Submit; pending: bool
   );
 }
 
+// Built from the same snapshot that is sent, so the confirmation cannot differ from the request.
+function refundSummary(body: RefundBody): string {
+  const { bank_name: bank, account_number: number, account_holder: holder, swift_code: swift } = body.refund_account;
+  return `Ajukan refund ${body.percent}% dari nominal tagihan ke rekening ${bank} nomor ${number} a.n. ${holder}${swift ? ` (SWIFT ${swift})` : ""}. Alasan: "${body.reason}". Tindakan ini tidak dapat dibatalkan dari halaman ini.`;
+}
+
 const EMPTY_REFUND = { percent: "", reason: "", bank_name: "", account_number: "", account_holder: "", swift_code: "" };
 
 export function RefundPanel({ submit, pending }: { submit: Submit; pending: boolean }): React.JSX.Element {
   const [form, setForm] = useState(EMPTY_REFUND);
   const [error, setError] = useState<string | undefined>();
   const [confirmed, setConfirmed] = useState<RefundBody | null>(null);
-  const set = (key: keyof typeof EMPTY_REFUND) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (key: keyof typeof EMPTY_REFUND) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setForm((prev) => ({ ...prev, [key]: e.target.value }));
+    setConfirmed(null); // any edit invalidates the pending confirmation: re-press "Ajukan refund"
+  };
 
   function ask(event: React.FormEvent): void {
     event.preventDefault();
@@ -174,7 +185,7 @@ export function RefundPanel({ submit, pending }: { submit: Submit; pending: bool
       {confirmed !== null ? (
         <ConfirmBar
           title="Konfirmasi refund"
-          message={`Ajukan refund ${confirmed.percent}% dari nominal tagihan ke rekening ${confirmed.refund_account.bank_name} a.n. ${confirmed.refund_account.account_holder}? Tindakan ini tidak dapat dibatalkan dari halaman ini.`}
+          message={refundSummary(confirmed)}
           confirmLabel="Ya, ajukan refund"
           pending={pending}
           onConfirm={() => void confirm()}

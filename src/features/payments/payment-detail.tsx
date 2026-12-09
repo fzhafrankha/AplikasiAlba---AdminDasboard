@@ -28,6 +28,10 @@ const STALE_CODES = new Set(["PAYMENT_NOT_UNDER_REVIEW", "PAYMENT_NOT_REFUNDABLE
 // The overview queue cards count payments and refunds; its query key belongs to another area.
 const OVERVIEW_KEY = ["admin", "overview"] as const;
 
+// Commission is only meaningful once money was received; rejected payments carry zeros.
+const COMMISSION_STATUSES = ["paid", "partially_refunded", "refunded"];
+const REFUNDS_KEY = ["admin", "refunds"] as const; // refunds area (another area's key)
+
 const SUCCESS_TEXT: Record<Job["kind"], string> = {
   approve: "Pembayaran disetujui.",
   reject: "Pembayaran ditolak.",
@@ -69,19 +73,20 @@ function MismatchWarning({ payment }: { payment: Payment }): React.JSX.Element |
 function ReviewFacts({ payment }: { payment: Payment }): React.JSX.Element | null {
   if (payment.reviewed_at === null && payment.paid_at === null) return null;
   const { currency } = payment;
+  const showCommission = COMMISSION_STATUSES.includes(payment.status);
   return (
     <Section label="Hasil peninjauan">
       {payment.reviewed_at ? <Row label="Ditinjau">{formatDateTime(payment.reviewed_at)}</Row> : null}
       {payment.reviewed_by ? <Row label="Ditinjau oleh (ID)">{payment.reviewed_by}</Row> : null}
       {payment.review_note ? <Row label="Catatan">{payment.review_note}</Row> : null}
       {payment.paid_at ? <Row label="Dibayar">{formatDateTime(payment.paid_at)}</Row> : null}
-      {payment.commission_rate ? <Row label="Komisi">{payment.commission_rate}%</Row> : null}
-      {payment.commission_amount ? (
+      {showCommission && payment.commission_rate ? <Row label="Komisi">{payment.commission_rate}%</Row> : null}
+      {showCommission && payment.commission_amount ? (
         <Row label="Jumlah komisi">
           <Money amount={payment.commission_amount} currency={currency} />
         </Row>
       ) : null}
-      {payment.payout_amount ? (
+      {showCommission && payment.payout_amount ? (
         <Row label="Untuk tour guide">
           <Money amount={payment.payout_amount} currency={currency} />
         </Row>
@@ -109,6 +114,7 @@ function PaymentView({ payment }: { payment: Payment }): React.JSX.Element {
       else await refundPayment(payment.id, job.body);
       setNotice({ kind: "success", text: SUCCESS_TEXT[job.kind] });
       void queryClient.invalidateQueries({ queryKey: OVERVIEW_KEY }); // inactive: only marked stale
+      if (job.kind === "refund") void queryClient.invalidateQueries({ queryKey: REFUNDS_KEY });
       await queryClient.invalidateQueries({ queryKey: PAYMENTS_KEY });
       return true;
     } catch (err) {
