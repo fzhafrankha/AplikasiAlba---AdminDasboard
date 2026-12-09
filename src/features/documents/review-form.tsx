@@ -5,12 +5,16 @@ import { type FormEvent, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { useSubmitOnce } from "@/lib/use-submit-once";
 
+import { REVIEW_UNCERTAIN_MESSAGE } from "./messages";
 import { DOCUMENTS_KEY, reviewDocument } from "./queries";
 import { buildReviewBody, type ReviewBody } from "./review";
 import { REASON_MAX_LENGTH } from "./schemas";
+
+const HTTP_SERVER_ERROR = 500;
 
 type Decision = "verified" | "rejected";
 
@@ -48,6 +52,14 @@ export function ReviewForm({ documentId, onDone }: { documentId: string; onDone:
     try {
       await reviewDocument(documentId, confirming);
     } catch (err) {
+      // 5xx (or no answer at all): the decision may be stored. Never leave "confirm" armed; reload
+      // the list so the stored status shows, and make the admin start over from the first button.
+      if (!(err instanceof ApiError) || err.status >= HTTP_SERVER_ERROR) {
+        setConfirming(null);
+        setError(`${REVIEW_UNCERTAIN_MESSAGE} ${errorMessage(err)}`);
+        await queryClient.invalidateQueries({ queryKey: DOCUMENTS_KEY });
+        return;
+      }
       return setError(errorMessage(err));
     }
     await queryClient.invalidateQueries({ queryKey: DOCUMENTS_KEY });

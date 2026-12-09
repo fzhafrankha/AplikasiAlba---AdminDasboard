@@ -25,7 +25,7 @@ As the seeded traveller (`login(TRAVELLER)` gives the token), create two documen
 | D2 | `PUT <upload_url>` with the returned `headers` and the PNG bytes (seed.mjs `PNG`) | 200 from storage (SeaweedFS `:9000`) |
 | D3 | `POST /documents` `{ "type": "passport", "file_key": "<file_key>" }` | Document A `uploaded` (image) |
 | D4 | Repeat D1-D3 with `content_type: "application/pdf"` (a real minimal PDF starting `%PDF-`; the backend only checks the stored content type and size, but keep the file valid) and `type: "visa"` | Document B `uploaded` (PDF) |
-| D5 (optional) | Repeat once more with `type: "identity_card"` | Document C, to test verify and reject separately |
+| D5 | Repeat once more with `type: "identity_card"` | Document C `uploaded`, consumed only by step 16 (stale tab) |
 
 ## Steps (browser, `mcp__obscura__*`)
 
@@ -33,7 +33,7 @@ Wrap `window.fetch` with `browser_evaluate` (counter per URL) before the steps t
 
 | # | Action | Expected |
 |---|--------|----------|
-| 1 | Log in as `support`, open `/documents` | Heading "Dokumen"; filter "Status" = "Diunggah" (the review queue is the default); table "Daftar dokumen" with A, B (and C): Jenis "Paspor"/"Visa", Status "Diunggah", Tipe file `image/png` / `application/pdf`. NO file, thumbnail, passport number or presigned url anywhere in the page (`document.body.innerHTML` has no `X-Amz-Signature`) |
+| 1 | Log in as `support`, open `/documents` | Heading "Dokumen"; filter "Status" = "Diunggah" (the review queue is the default); table "Daftar dokumen" with A, B and C: Jenis "Paspor"/"Visa", Status "Diunggah", Tipe file `image/png` / `application/pdf`. NO file, thumbnail, passport number or presigned url anywhere in the page (`document.body.innerHTML` has no `X-Amz-Signature`) |
 | 2 | Network log | One `GET /api/bff/admin/documents?status=uploaded&page=1&per_page=20`; NO request to `/api/bff/admin/documents/<id>` |
 | 3 | Open `/documents?status=` and `/documents?status=bogus&traveller_id=<traveller id>` | "Semua" shows every status; the bogus status falls back to "Diunggah"; `traveller_id` is sent in the request |
 | 4 | Click "Detail" on A | Panel "Dokumen <id>" with Jenis, Status, Diunggah, Tipe file, a "Tampilkan dokumen" button and the form "Tinjau dokumen". Still NO `GET /api/bff/admin/documents/<id>` |
@@ -47,8 +47,8 @@ Wrap `window.fetch` with `browser_evaluate` (counter per URL) before the steps t
 | 12 | Reason `Foto buram, unggah ulang`, "Simpan keputusan" | Confirmation "Konfirmasi keputusan": "Dokumen akan ditandai ditolak". Still no PATCH. Editing the reason or decision withdraws the confirmation |
 | 13 | Confirm with a double click on "Ya, simpan keputusan" | Exactly ONE `PATCH /api/bff/admin/documents/<A>/review` with body `{"status":"rejected","reason":"Foto buram, unggah ulang"}`; notice "Keputusan tersimpan."; panel closes; list reloaded (A no longer in the "Diunggah" queue). No presigned url is rendered. API check: audit `admin.review_document` plus one extra `admin.view_document`; traveller `GET /notifications` has "Dokumen perlu diunggah ulang" |
 | 14 | Filter "Ditolak", "Detail" on A | Status "Ditolak", "Alasan penolakan" shown, "Ditinjau oleh" Admin |
-| 15 | Status "Diunggah", "Detail" on B (or C), choose "Terverifikasi", "Simpan keputusan", confirm | PATCH body exactly `{"status":"verified"}` (no `reason`); notice; B now under "Terverifikasi" |
-| 16 | Stale tab: open the panel of a document, review it through the API, then submit the form in the browser | The backend still accepts a re-review (it does not check the old status): the notice appears; no crash. If a 404 `DOCUMENT_NOT_FOUND` is returned (document deleted by the traveller) the alert "Dokumen tidak ditemukan." appears |
+| 15 | Status "Diunggah", "Detail" on B (not C), choose "Terverifikasi", "Simpan keputusan", confirm | PATCH body exactly `{"status":"verified"}` (no `reason`); notice; B now under "Terverifikasi" |
+| 16 | Stale tab on C (untouched by steps 1-15 except listing): open the panel of C, review C through the API (`PATCH /admin/documents/<C>/review` as `super_admin`), then submit the form in the browser | The backend still accepts a re-review (it does not check the old status): the notice appears; no crash. If a 404 `DOCUMENT_NOT_FOUND` is returned (document deleted by the traveller) the alert "Dokumen tidak ditemukan." appears |
 | 17 | Log out, log in as `finance`, open `/documents` | "Tidak punya akses"; no `/api/bff/admin/documents` request at all |
 | 18 | Backend failure: `scripts/dev-backend.sh stop`, reload `/documents` | Alert "Server tidak dapat dihubungi. Coba lagi nanti." with "Coba lagi"; at most 2 requests then none |
 | 19 | As `support` open `/documents/abc`; as `finance` open `/documents/abc` | `support`: the 404 page (no nested route exists); `finance`: "Tidak punya akses" and no `/api/bff/admin/documents` request |

@@ -6,6 +6,7 @@ import { useCan } from "@/lib/permissions";
 
 import { DocumentFileView } from "./document-file";
 import { DOCUMENT_STATUS_LABELS, DOCUMENT_TYPE_LABELS, formatWhen, labelFor, VERIFIED_BY_LABELS } from "./labels";
+import { STALE_FILTER_MESSAGE } from "./messages";
 import { fetchDocumentFile } from "./queries";
 import { ReviewForm } from "./review-form";
 import type { Document } from "./schemas";
@@ -24,10 +25,13 @@ function Row({ label, children }: { label: string; children: React.ReactNode }):
 // by the backend each time. Mount with key={document.id}; resetKey keeps A's file away from B.
 export function DocumentDetailPanel({
   document: doc,
+  missingFromList = false,
   onClose,
   onReviewed,
 }: {
   document: Document;
+  // The latest list no longer contains this document (e.g. its status changed under the filter).
+  missingFromList?: boolean;
   onClose: () => void;
   onReviewed: () => void;
 }): React.JSX.Element {
@@ -40,6 +44,9 @@ export function DocumentDetailPanel({
           Tutup
         </Button>
       </div>
+      {missingFromList ? (
+        <p className="rounded-lg border border-primary/30 bg-primary/5 p-2 text-sm">{STALE_FILTER_MESSAGE}</p>
+      ) : null}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <Row label="Jenis">{labelFor(DOCUMENT_TYPE_LABELS, doc.type)}</Row>
         <Row label="Status">{labelFor(DOCUMENT_STATUS_LABELS, doc.status)}</Row>

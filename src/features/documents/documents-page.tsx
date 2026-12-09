@@ -23,12 +23,14 @@ export function DocumentsPage(): React.JSX.Element {
   const [draft, setDraft] = useState<DocumentFilters>(() => parseDocumentFilters(searchParams));
   const [applied, setApplied] = useState<DocumentFilters>(draft);
   const [page, setPage] = useState(FIRST_PAGE);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedDoc, setSelectedDoc] = useState<Document | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const { data, error, refetch } = useDocuments(applied, page);
 
-  const selected = data?.items.find((d) => d.id === selectedId);
+  // Prefer the freshest row; keep the clicked snapshot when a refetch no longer lists it.
+  const fresh = selectedDoc ? data?.items.find((d) => d.id === selectedDoc.id) : undefined;
+  const selected = fresh ?? selectedDoc;
 
   function onSubmit(event: FormEvent): void {
     event.preventDefault();
@@ -37,7 +39,7 @@ export function DocumentsPage(): React.JSX.Element {
     setFormError(null);
     setApplied(clean);
     setPage(FIRST_PAGE);
-    setSelectedId(null);
+    setSelectedDoc(null);
   }
 
   return (
@@ -93,7 +95,7 @@ export function DocumentsPage(): React.JSX.Element {
           meta={data.meta}
           onPage={(p) => {
             setPage(p);
-            setSelectedId(null);
+            setSelectedDoc(null);
           }}
           rowKey={(d) => d.id}
           emptyMessage="Tidak ada dokumen."
@@ -114,7 +116,7 @@ export function DocumentsPage(): React.JSX.Element {
                   aria-label={`Detail dokumen ${d.id}`}
                   onClick={() => {
                     setNotice(null);
-                    setSelectedId(d.id);
+                    setSelectedDoc(d);
                   }}
                 >
                   Detail
@@ -131,9 +133,10 @@ export function DocumentsPage(): React.JSX.Element {
         <DocumentDetailPanel
           key={selected.id}
           document={selected}
-          onClose={() => setSelectedId(null)}
+          missingFromList={data !== undefined && !fresh}
+          onClose={() => setSelectedDoc(null)}
           onReviewed={() => {
-            setSelectedId(null);
+            setSelectedDoc(null);
             setNotice("Keputusan tersimpan.");
           }}
         />

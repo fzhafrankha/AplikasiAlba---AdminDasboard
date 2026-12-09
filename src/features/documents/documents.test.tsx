@@ -93,6 +93,7 @@ const listCalls = (): Call[] => calls.filter((c) => c.method === "GET" && c.path
 const detailCalls = (): Call[] => calls.filter((c) => c.method === "GET" && /^\/api\/bff\/admin\/documents\/[^/?]+$/.test(c.path));
 const reviewCalls = (): Call[] => calls.filter((c) => c.method === "PATCH");
 const pageText = (): string => document.body.textContent ?? "";
+const fact = (label: string): string | undefined => screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent ?? undefined;
 
 async function openDetail(id: string): Promise<ReturnType<typeof userEvent.setup>> {
   mount();
@@ -357,6 +358,74 @@ describe("review", () => {
     await user.click(confirm());
     expect((await screen.findByRole("alert")).textContent).toContain("Dokumen tidak ditemukan.");
     expect(reviewCalls()).toHaveLength(1);
+  });
+
+  describe("a 5xx from the review PATCH (the decision may already be stored)", () => {
+    const WARNING = "Keputusan mungkin sudah tersimpan. Periksa daftar sebelum mengulang.";
+    const REJECTED_A: Json = { ...DOC_A, status: "rejected", verified_by: "admin", rejection_reason: "Foto buram" };
+
+    async function submitReject(): Promise<ReturnType<typeof userEvent.setup>> {
+      const user = await openReview();
+      await user.click(screen.getByLabelText("Tolak"));
+      await user.type(screen.getByLabelText("Alasan penolakan"), "Foto buram");
+      await user.click(screen.getByRole("button", { name: "Simpan keputusan" }));
+      await user.click(confirm());
+      return user;
+    }
+
+    it("refetches the list, closes the confirmation, warns, keeps the form values and never re-sends on its own", async () => {
+      reviewResponse = () => failure(502, "STORAGE_UNAVAILABLE");
+      await submitReject();
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(WARNING);
+      expect(alert.textContent).toContain("Penyimpanan file sedang bermasalah");
+      await waitFor(() => expect(listCalls()).toHaveLength(2));
+      expect(screen.queryByRole("button", { name: "Ya, simpan keputusan" })).toBeNull();
+      expect((screen.getByLabelText("Alasan penolakan") as HTMLTextAreaElement).value).toBe("Foto buram");
+      expect(screen.getByRole("button", { name: "Simpan keputusan" })).toBeTruthy();
+      expect(reviewCalls()).toHaveLength(1);
+    });
+
+    it("the admin must go through the first button again to retry (one more PATCH, not two)", async () => {
+      reviewResponse = () => failure(503, "BACKEND_UNAVAILABLE");
+      const user = await submitReject();
+      await screen.findByText(/Keputusan mungkin sudah tersimpan/);
+      reviewResponse = null;
+      await user.click(screen.getByRole("button", { name: "Simpan keputusan" }));
+      await user.click(confirm());
+      await screen.findByRole("status");
+      expect(reviewCalls()).toHaveLength(2);
+    });
+
+    it("the panel shows the stored status once the refetched list has it", async () => {
+      reviewResponse = () => {
+        listRows = [REJECTED_A, DOC_B];
+        return failure(502, "STORAGE_UNAVAILABLE");
+      };
+      await submitReject();
+      await screen.findByText(/Keputusan mungkin sudah tersimpan/);
+      await waitFor(() => expect(fact("Status")).toBe("Ditolak"));
+    });
+
+    it("keeps the panel with a notice when the stored document left the filtered list", async () => {
+      reviewResponse = () => {
+        listRows = [DOC_B];
+        return failure(502, "STORAGE_UNAVAILABLE");
+      };
+      await submitReject();
+      await screen.findByText(/Keputusan mungkin sudah tersimpan/);
+      expect(await screen.findByText(/tidak lagi muncul di daftar/i)).toBeTruthy();
+      expect(screen.getByRole("form", { name: "Tinjau dokumen" })).toBeTruthy();
+    });
+
+    it("a 4xx keeps the old behaviour: confirmation stays, no list refetch, no warning", async () => {
+      reviewResponse = () => failure(422, "VALIDATION_ERROR");
+      await submitReject();
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).not.toContain("mungkin sudah tersimpan");
+      expect(confirm()).toBeTruthy();
+      expect(listCalls()).toHaveLength(1);
+    });
   });
 
   it("editing the form after the confirmation step withdraws the confirmation", async () => {
