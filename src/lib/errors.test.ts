@@ -50,3 +50,29 @@ describe("errorMessage", () => {
     expect(errorMessage("oops")).toBe(ERROR_MESSAGES.INTERNAL_ERROR);
   });
 });
+
+describe("errorMessage details and status precedence", () => {
+  it("appends a string details reason to the mapped message", () => {
+    const err = new ApiError(400, "VALIDATION_ERROR", "Input tidak valid.", "bank_name wajib diisi");
+    expect(errorMessage(err)).toBe(`${ERROR_MESSAGES.VALIDATION_ERROR} bank_name wajib diisi`);
+  });
+  it("appends an object details map as a compact field: rule list", () => {
+    const err = new ApiError(400, "VALIDATION_ERROR", "x", { email: "wajib", name: "min 1" });
+    expect(errorMessage(err)).toBe(`${ERROR_MESSAGES.VALIDATION_ERROR} email: wajib; name: min 1`);
+  });
+  it("caps very long details", () => {
+    const err = new ApiError(400, "VALIDATION_ERROR", "x", "a".repeat(5000));
+    expect(errorMessage(err).length).toBeLessThan(ERROR_MESSAGES.VALIDATION_ERROR.length + 400);
+  });
+  it("ignores empty or null details", () => {
+    expect(errorMessage(new ApiError(400, "VALIDATION_ERROR", "x", null))).toBe(ERROR_MESSAGES.VALIDATION_ERROR);
+    expect(errorMessage(new ApiError(400, "VALIDATION_ERROR", "x", "  "))).toBe(ERROR_MESSAGES.VALIDATION_ERROR);
+    expect(errorMessage(new ApiError(400, "VALIDATION_ERROR", "x", {}))).toBe(ERROR_MESSAGES.VALIDATION_ERROR);
+  });
+  it("HTTP_ERROR (non-JSON error body) does not shadow the 429 and 5xx fallbacks", () => {
+    expect(errorMessage(new ApiError(429, "HTTP_ERROR", "Too Many Requests"))).toBe(ERROR_MESSAGES.RATE_LIMITED);
+    expect(errorMessage(new ApiError(502, "HTTP_ERROR", "Bad Gateway"))).toBe(ERROR_MESSAGES.BACKEND_UNAVAILABLE);
+    expect(errorMessage(new ApiError(400, "HTTP_ERROR", "Bad Request"))).toBe(ERROR_MESSAGES.HTTP_ERROR);
+  });
+});
+

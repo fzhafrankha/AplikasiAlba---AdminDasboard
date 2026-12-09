@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -100,5 +100,40 @@ describe("<SensitiveReveal>", () => {
     await user.click(screen.getByRole("button", { name: "Lihat" }));
     await screen.findByText("rahasia");
     expect(client.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  it("resetKey change hides the data of the previous record and does not reload until clicked", async () => {
+    const user = userEvent.setup();
+    const load = vi.fn(() => Promise.resolve(<p>rekening A</p>));
+    const { rerender } = render(<SensitiveReveal label="Lihat" load={load} resetKey="A" />);
+    await user.click(screen.getByRole("button", { name: "Lihat" }));
+    await screen.findByText("rekening A");
+
+    rerender(<SensitiveReveal label="Lihat" load={load} resetKey="B" />);
+    expect(screen.queryByText("rekening A")).toBeNull();
+    expect(screen.getByRole("button", { name: "Lihat" })).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    // switching back must not resurrect the old data either
+    rerender(<SensitiveReveal label="Lihat" load={load} resetKey="A" />);
+    expect(screen.queryByText("rekening A")).toBeNull();
+  });
+
+  it("a load that resolves after resetKey changed is discarded", async () => {
+    const user = userEvent.setup();
+    let release!: (n: React.ReactNode) => void;
+    const load = vi.fn(() => new Promise<React.ReactNode>((r) => { release = r; }));
+    const { rerender } = render(<SensitiveReveal label="Lihat" load={load} resetKey="A" />);
+    await user.click(screen.getByRole("button", { name: "Lihat" }));
+    expect(screen.getByText("Memuat…")).toBeTruthy();
+
+    rerender(<SensitiveReveal label="Lihat" load={load} resetKey="B" />);
+    expect(screen.getByRole("button", { name: "Lihat" })).toBeTruthy(); // not stuck on "Memuat…"
+    await act(async () => {
+      release(<p>rekening A</p>);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("rekening A")).toBeNull();
+    expect(screen.getByRole("button", { name: "Lihat" })).toBeTruthy();
   });
 });

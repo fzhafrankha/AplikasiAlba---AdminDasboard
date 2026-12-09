@@ -72,6 +72,24 @@ describe("apiList", () => {
     expect(calledUrl().searchParams.get("per_page")).toBe(String(publicConfig.maxPageSize));
   });
 
+  it("per_page is always an integer in 1..maxPageSize", async () => {
+    const cases: [number | string, string][] = [
+      ["", String(publicConfig.pageSize)],
+      [Number.NaN, String(publicConfig.pageSize)],
+      [-5, "1"],
+      [0, "1"],
+      [0.4, "1"],
+      [7.9, "7"],
+      ["15", "15"],
+    ];
+    for (const [input, expected] of cases) {
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValue(Response.json({ success: true, data: [], meta: { ...META, total: 0 } }));
+      await apiList("admin/payments", itemSchema, { per_page: input });
+      expect(calledUrl().searchParams.get("per_page"), String(input)).toBe(expected);
+    }
+  });
+
   it("rejects a response with no/invalid meta as BAD_RESPONSE_SHAPE", async () => {
     fetchMock.mockResolvedValue(Response.json({ success: true, data: [] }));
     const err = await apiList("admin/payments", itemSchema).catch((e: unknown) => e);

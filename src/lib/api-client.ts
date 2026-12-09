@@ -49,6 +49,13 @@ function validate<T>(schema: z.ZodType<T>, data: unknown): T {
   return parsed.data;
 }
 
+// Integer in 1..maxPageSize; missing, empty or non-numeric falls back to the default page size.
+function clampPerPage(raw: string | number | undefined): number {
+  const n = raw === undefined || raw === "" ? Number.NaN : Number(raw);
+  const wanted = Number.isFinite(n) ? Math.trunc(n) : publicConfig.pageSize;
+  return Math.min(Math.max(wanted, 1), publicConfig.maxPageSize);
+}
+
 export async function apiGet<T>(path: string, schema: z.ZodType<T>): Promise<T> {
   const { data } = await readBody(await request(bffUrl(path)));
   return validate(schema, data);
@@ -59,7 +66,7 @@ export async function apiList<T>(
   schema: z.ZodType<T>,
   query?: QueryParams,
 ): Promise<ListResult<T>> {
-  const perPage = Math.min(Number(query?.per_page ?? publicConfig.pageSize), publicConfig.maxPageSize);
+  const perPage = clampPerPage(query?.per_page);
   const { data, meta } = await readBody(await request(bffUrl(path, { ...query, per_page: perPage })));
   return { items: validate(z.array(schema), data), meta: validate(metaSchema, meta) };
 }

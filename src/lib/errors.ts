@@ -160,15 +160,43 @@ export function messageFor(code: string, fallback: string): string {
 
 const HTTP_TOO_MANY = 429;
 const HTTP_SERVER_ERROR = 500;
+// Code of a non-JSON error response (see readEnvelope in api.ts): carries no information of its own.
+const GENERIC_HTTP_CODE = "HTTP_ERROR";
+// Upper bound for the backend reason appended to a message.
+const MAX_DETAILS_LENGTH = 200;
 
-// Message for any thrown value: known code first, then a status-based default, then the backend's own text.
+function detailsText(details: unknown): string {
+  let text = "";
+  if (typeof details === "string") {
+    text = details;
+  } else if (Array.isArray(details)) {
+    text = details.filter((d): d is string => typeof d === "string").join("; ");
+  } else if (typeof details === "object" && details !== null) {
+    text = Object.entries(details)
+      .filter(([, rule]) => typeof rule === "string" || typeof rule === "number")
+      .map(([field, rule]) => `${field}: ${String(rule)}`)
+      .join("; ");
+  }
+  text = text.trim();
+  return text.length > MAX_DETAILS_LENGTH ? `${text.slice(0, MAX_DETAILS_LENGTH)}…` : text;
+}
+
+function baseMessage(error: ApiError): string {
+  const known = Object.hasOwn(ERROR_MESSAGES, error.code);
+  if (known && error.code !== GENERIC_HTTP_CODE) return ERROR_MESSAGES[error.code];
+  if (error.status === HTTP_TOO_MANY) return ERROR_MESSAGES.RATE_LIMITED;
+  if (error.status >= HTTP_SERVER_ERROR) return ERROR_MESSAGES.BACKEND_UNAVAILABLE;
+  return known ? ERROR_MESSAGES[error.code] : error.message;
+}
+
+// Message for any thrown value: known code first, then a status-based default, then the backend's
+// own text. The backend's `details` (the real reason behind e.g. VALIDATION_ERROR) is appended.
 export function errorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
     // fetch() rejects with TypeError when the network is down.
     return error instanceof TypeError ? ERROR_MESSAGES.BACKEND_UNAVAILABLE : ERROR_MESSAGES.INTERNAL_ERROR;
   }
-  if (Object.hasOwn(ERROR_MESSAGES, error.code)) return messageFor(error.code, error.message);
-  if (error.status === HTTP_TOO_MANY) return ERROR_MESSAGES.RATE_LIMITED;
-  if (error.status >= HTTP_SERVER_ERROR) return ERROR_MESSAGES.BACKEND_UNAVAILABLE;
-  return error.message;
+  const base = baseMessage(error);
+  const details = detailsText(error.details);
+  return details === "" || base.includes(details) ? base : `${base} ${details}`;
 }
