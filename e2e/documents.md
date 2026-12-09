@@ -8,7 +8,7 @@ Never paste secrets from `.seed/state.json` or presigned urls into reports.
 
 Backend facts the UI is built around (code: `internal/document/document.go`):
 - `GET /admin/documents` returns metadata only. Its rows contain NO traveller id or name (the list cannot show who owns a document; the filter
-  "ID traveller" works), and they include `ocr_extracted_data` (passport numbers): the dashboard never stores or renders it.
+  "ID traveller" works), and the upstream rows include `ocr_extracted_data` (passport numbers): the BFF now STRIPS it on the list endpoint (the list response keeps `ocr_confidence` only), and the dashboard never stores or renders it. The detail response (`GET admin/documents/{id}`) still carries the key (null when no OCR ran) next to `file_url`; the page does not render it.
 - `GET /admin/documents/{id}` returns the presigned `file_url` and is audited as `admin.view_document` on EVERY call. The dashboard calls it only
   when "Tampilkan dokumen" is clicked.
 - `PATCH /admin/documents/{id}/review` `{status:"verified"|"rejected", reason}` (reason required, max 255, only when rejecting). Its response is the
@@ -46,9 +46,10 @@ Wrap `window.fetch` with `browser_evaluate` (counter per URL) before the steps t
 | 11 | Paste 256 characters | Alert "Alasan penolakan maksimal 255 karakter."; no PATCH |
 | 12 | Reason `Foto buram, unggah ulang`, "Simpan keputusan" | Confirmation "Konfirmasi keputusan": "Dokumen akan ditandai ditolak". Still no PATCH. Editing the reason or decision withdraws the confirmation |
 | 13 | Confirm with a double click on "Ya, simpan keputusan" | Exactly ONE `PATCH /api/bff/admin/documents/<A>/review` with body `{"status":"rejected","reason":"Foto buram, unggah ulang"}`; notice "Keputusan tersimpan."; panel closes; list reloaded (A no longer in the "Diunggah" queue). No presigned url is rendered. API check: audit `admin.review_document` plus one extra `admin.view_document`; traveller `GET /notifications` has "Dokumen perlu diunggah ulang" |
-| 14 | Filter "Ditolak", "Detail" on A | Status "Ditolak", "Alasan penolakan" shown, "Ditinjau oleh" Admin |
-| 15 | Status "Diunggah", "Detail" on B (not C), choose "Terverifikasi", "Simpan keputusan", confirm | PATCH body exactly `{"status":"verified"}` (no `reason`); notice; B now under "Terverifikasi" |
+| 14 | Filter "Ditolak" (choose it, click "Terapkan"), "Detail" on A | Status "Ditolak", "Alasan penolakan" shown, "Ditinjau oleh" Admin |
+| 15 | Status "Diunggah" (select + "Terapkan"), "Detail" on B (not C), choose "Terverifikasi", "Simpan keputusan", confirm | PATCH body exactly `{"status":"verified"}` (no `reason`); notice; B now under "Terverifikasi" |
 | 16 | Stale tab on C (untouched by steps 1-15 except listing): open the panel of C, review C through the API (`PATCH /admin/documents/<C>/review` as `super_admin`), then submit the form in the browser | The backend still accepts a re-review (it does not check the old status): the notice appears; no crash. If a 404 `DOCUMENT_NOT_FOUND` is returned (document deleted by the traveller) the alert "Dokumen tidak ditemukan." appears |
 | 17 | Log out, log in as `finance`, open `/documents` | "Tidak punya akses"; no `/api/bff/admin/documents` request at all |
-| 18 | Backend failure: `scripts/dev-backend.sh stop`, reload `/documents` | Alert "Server tidak dapat dihubungi. Coba lagi nanti." with "Coba lagi"; at most 2 requests then none |
-| 19 | As `support` open `/documents/abc`; as `finance` open `/documents/abc` | `support`: the 404 page (no nested route exists); `finance`: "Tidak punya akses" and no `/api/bff/admin/documents` request |
+| 18 | (Not run by the wave QA agents: stopping the backend is forbidden for them; run by hand.) Backend failure: `scripts/dev-backend.sh stop`, reload `/documents` | Alert "Server tidak dapat dihubungi. Coba lagi nanti." with "Coba lagi"; at most 2 requests then none |
+| 19 | As `support` open `/documents/abc`; as `finance` open `/documents/abc` | Both: the 404 page (no nested route exists, so the permission gate on `/documents` is not involved; verified for both roles) |
+| 20 (added) | As `support`, from the page, `fetch('/api/bff/admin/documents?status=&page=1&per_page=20')` and `fetch('/api/bff/admin/documents/<A>')` | List body has NO `ocr_extracted_data` key and no `file_url`; detail body has `file_url` (presigned) and the `ocr_extracted_data` key (null). Each detail fetch writes one `admin.view_document` audit row |
