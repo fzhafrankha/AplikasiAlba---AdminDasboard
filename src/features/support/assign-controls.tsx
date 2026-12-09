@@ -13,7 +13,15 @@ import type { Room } from "./schemas";
 
 // Shows who handles the room and the "Ambil alih" action. `room` is undefined when the room is not on
 // the loaded inbox page (there is no admin endpoint to read a single room): ownership is then unknown.
-export function AssignControls({ roomId, room }: { roomId: string; room: Room | undefined }): React.JSX.Element | null {
+export function AssignControls({
+  roomId,
+  room,
+  onAssigned,
+}: {
+  roomId: string;
+  room: Room | undefined;
+  onAssigned: () => void;
+}): React.JSX.Element | null {
   const client = useQueryClient();
   const canAssign = useCan("support.chat");
   const selfId = useSession().user?.id;
@@ -31,6 +39,7 @@ export function AssignControls({ roomId, room }: { roomId: string; room: Room | 
       return;
     }
     setConfirming(false);
+    onAssigned();
     setNotice("Percakapan diambil alih.");
     await client.invalidateQueries({ queryKey: INBOX_KEY });
   });

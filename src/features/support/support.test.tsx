@@ -333,6 +333,29 @@ describe("sending", () => {
   });
 });
 
+describe("room info after the inbox drops the room", () => {
+  it("keeps the last known room (name, sender labels, ownership) once my reply removes it from the unanswered list", async () => {
+    search = new URLSearchParams(`room=${ROOM_A}&unanswered=true`);
+    let replied = false;
+    inbox = () => json(inboxBody(replied ? [] : [ROOM_UNANSWERED]));
+    send = () => {
+      replied = true;
+      return ok(message({ id: "m-sent", sender_id: SELF_ID, content: "halo", created_at: "2026-12-09T09:00:00Z" }), 201);
+    };
+    renderWithClient(<SupportPage />);
+    await screen.findByRole("heading", { name: "Siti Aminah" });
+    expect(screen.getByRole("button", { name: "Ambil alih" })).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Pesan"), "halo");
+    await userEvent.click(screen.getByRole("button", { name: "Kirim" }));
+    const log = screen.getByRole("log", { name: "Percakapan" });
+    await within(log).findByText("halo");
+    await screen.findByText("Semua percakapan sudah dibalas."); // the inbox refetch dropped the room
+    expect(screen.getByRole("heading", { name: "Siti Aminah" })).toBeTruthy();
+    expect(within(log).getAllByText("Siti Aminah")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "Ambil alih" })).toBeNull();
+  });
+});
+
 describe("live updates", () => {
   beforeEach(() => {
     search = new URLSearchParams(`room=${ROOM_A}`);

@@ -17,12 +17,22 @@ import { messageSchema, type Message, type Room } from "./schemas";
 import type { ChatSocket } from "./use-chat-socket";
 
 // Mount with key={roomId}: live messages belong to one room only.
-export function Conversation({ roomId, room, socket }: { roomId: string; room: Room | undefined; socket: ChatSocket }): React.JSX.Element {
+export function Conversation({ roomId, room: inboxRoom, socket }: { roomId: string; room: Room | undefined; socket: ChatSocket }): React.JSX.Element {
   const client = useQueryClient();
   const canReply = useCan("support.chat");
   const selfId = useSession().user?.id;
   const { data, error, refetch, isFetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useMessages(roomId, socket.status === "open");
   const [live, setLive] = useState<Message[]>([]);
+  // The inbox can drop the room under us (e.g. my reply removes it from the "unanswered" filter): keep
+  // the last known copy, and remember that I claimed it, so labels and "Ambil alih" stay correct.
+  const [known, setKnown] = useState(inboxRoom);
+  const [claimed, setClaimed] = useState(false);
+  if (inboxRoom && inboxRoom !== known) {
+    setKnown(inboxRoom);
+    setClaimed(false);
+  }
+  const base = inboxRoom ?? known;
+  const room = base && claimed ? { ...base, assigned_admin_id: selfId } : base;
   const log = useRef<HTMLDivElement>(null);
 
   const { onMessage } = socket;
@@ -46,6 +56,7 @@ export function Conversation({ roomId, room, socket }: { roomId: string; room: R
 
   const onSent = (m: Message): void => {
     setLive((prev) => mergeMessages(prev, [m]));
+    if (!base?.assigned_admin_id) setClaimed(true); // the backend assigns the room to the first admin who replies
     void client.invalidateQueries({ queryKey: INBOX_KEY }); // the first reply also assigns the room
   };
 
@@ -70,7 +81,7 @@ export function Conversation({ roomId, room, socket }: { roomId: string; room: R
             {room.subject ? ` · ${room.subject}` : ""}
           </p>
         ) : null}
-        <AssignControls roomId={roomId} room={room} />
+        <AssignControls roomId={roomId} room={room} onAssigned={() => setClaimed(true)} />
       </div>
       {error ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
       {hasNextPage ? (
