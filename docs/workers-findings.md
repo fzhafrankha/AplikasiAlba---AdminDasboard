@@ -27,3 +27,7 @@ compared with the production Next server (`next start`, :3000). Both were driven
 - `notFound()` thrown from the client gate cannot be triggered in the browser today: every route inside `(dashboard)` has a manifest, and
   unknown paths never reach that layout (they get the framework 404). It remains unit-tested only. `/payments/<id>` routes do not exist yet,
   so the nested-route gate must be re-checked by the payments area e2e.
+
+## Phase 4 QA-A addendum (next start :3000)
+
+- Nested-route gate verified in a real browser: as `content`, `/payments/<uuid>`, `/payments/abc` and `/users/<uuid>` render "Tidak punya akses" with no `/api/bff/admin/...` request; `//payments` is redirected to `/payments` (gate), `/Payments`, `/paymentsx` and `/tidak-ada` render the Indonesian 404 page ("Halaman tidak ditemukan", link "Ke Ikhtisar" to `/overview`, which works).

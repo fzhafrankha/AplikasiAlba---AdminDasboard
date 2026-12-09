@@ -50,6 +50,7 @@ The seed traveller already has an active booking on the seeded schedule (`DUPLIC
 | 22 | Open its detail | Red alert "Nominal transfer tidak sama dengan tagihan. Tagihan Rp 1.500.000, ditransfer Rp 1.499.999 (selisih -Rp 1)..."; Approve still needs the checkbox (do not approve) |
 | 23 | Reject reason `ab`, click "Tolak pembayaran" | Alert "Alasan penolakan minimal 3 karakter."; no confirmation box; **no** `POST` in the network log |
 | 24 | Reason `Nominal kurang Rp 1, tidak cocok dengan mutasi`, "Tolak pembayaran" | Box "Konfirmasi penolakan" with "Ya, tolak pembayaran" / "Batal"; still no POST. "Batal" closes it |
+| 24a | (phase 4 addition) With the confirmation open, edit the reason text | The confirmation closes (`role=alertdialog` "Konfirmasi penolakan" quotes the reason, so it must not outlive an edit); "Tolak pembayaran" again shows the new reason. Same for the refund confirmation (step 20): editing percent, reason or any account field closes it | 
 | 25 | "Tolak pembayaran" then **double click** "Ya, tolak pembayaran" | Exactly one `POST /api/bff/admin/payments/<id>/reject` body `{"reason":"Nominal kurang Rp 1, tidak cocok dengan mutasi"}`; message "Pembayaran ditolak."; "Status: Ditolak"; forms gone; "Hasil peninjauan" shows the note |
 | 26 | `/payments?status=submitted`; sidebar to Ringkasan | Queue empty; overview card `0` |
 | 27 | API: `GET /api/v1/admin/payments/<id>` and the booking (`GET /api/v1/admin/bookings?status=pending`) | payment `rejected`; the booking is back to `pending` (hold extended) so the traveller can upload a new proof |
@@ -62,7 +63,7 @@ The seed traveller already has an active booking on the seeded schedule (`DUPLIC
 | 29 | As `support`, open the detail of the `paid` seeded payment | Same: data visible, no refund form, no buttons. `/bank-accounts` shows "Tidak punya akses" |
 | 30 | Clear cookies, log in as `content`; navigate `/payments` | "Tidak punya akses"; no `/api/bff/admin/payments` request |
 | 31 | As `content`, navigate `/payments/<submittedId>` (id from `.seed/state.json`) | "Tidak punya akses"; no `/api/bff/admin/payments/<id>` request (the gate guards the whole `/payments/**` tree) |
-| 32 | As `finance`, navigate `/payments/not-a-uuid` | Alert with the backend reason (not a crash), a "Coba lagi" button, and no automatic retry loop (one request) |
+| 32 | As `finance`, navigate `/payments/not-a-uuid` | Alert "Data tidak ditemukan." (BFF answers 404 for a malformed id), a "Coba lagi" button, and no automatic retry loop (exactly one `GET /api/bff/admin/payments/not-a-uuid`, verified over 8 s) |
 
 ## Not covered in the browser
 

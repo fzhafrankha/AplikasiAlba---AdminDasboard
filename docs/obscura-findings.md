@@ -37,3 +37,18 @@ Limitations and workarounds:
 - One cookie jar per host name: ports 3000 and 8787 share cookies (`localhost`). Clear cookies when switching targets.
 - Screenshots are written to the harness tool-results directory; copy them into `e2e/results/phase1/` from the path shown.
 - Tokens appear in `browser_get_cookies` / `browser_storage_state` output: never paste that output into reports.
+
+## Phase 4 QA-A (overview, payments, bank accounts, revenue, users; production build on :3000)
+
+- `browser_tab_new` shares the cookie jar with tab-1 (a second tab of the same session works, which `e2e/payments.md` step 12/17 needs). Closing it does not log out.
+- `browser_network_requests` is cumulative per tab since the first navigation of that tab (soft navigations and full navigations alike), and the dump is about 55 lines of static chunks plus `_rsc` prefetches. For "exactly one request" assertions
+  wrap `window.fetch` after load (log method, url, body, status) and read the array; `[...arr]` copy it before the next step because a live reference mutates.
+- `Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')` is `undefined` here, so the usual React native-setter trick throws for `<textarea>`. Fallback: look the descriptor up on `HTMLInputElement.prototype`, `HTMLElement.prototype` or `Element.prototype`,
+  else assign `el.value` and dispatch `input` + `change` (bubbling); React picks it up (verified on textarea, input, select). A throw inside an `async` evaluate callback leaves the promise pending until `timeoutMs` ("did not settle").
+- `browser_fill` works on inputs and textareas, refs (`eN-M`) are invalidated by any React re-render of the form ("unknown ref"): re-run `browser_interactive_elements`, or drive through `browser_evaluate` with label lookups (`input.labels[0]`).
+- `browser_select_option` on a `<select>` fires the React change handler (URL updated) but leaves both the old and new `option.selected` true, so `select.value` reads `""`; after a reload the state is correct. Use `options[selectedIndex]`.
+- `HTMLImageElement.alt` is `undefined` (use `getAttribute('alt')`); `naturalWidth` works (1 for the 1x1 proof PNG), so "image really loaded" is checkable.
+- Layout: Obscura reports `getComputedStyle(table).display === "block"` and lays `<table class="w-full">` out shrink-to-fit inside its `overflow-x-auto` wrapper (list tables fill about 40-55 percent of the card, long names overlap the next column, emails wrap every 4 characters). Treat table width/overlap in screenshots as an Obscura artifact, not an app defect,
+  until seen in a real browser. Everything else (forms, cards, mobile menu at width 390) renders plausibly.
+- `Intl` resolves to `Europe/Berlin` here, which exposed the app's mixed time-zone display (users/support pages force `Asia/Jakarta`, the other areas use the browser zone).
+- Console log is cumulative for the whole browser session; it still only holds the three stale entries from earlier phases (`React DevTools` info, `[HMR] connected` from a dev bundle, `qa-probe`). No new errors or warnings appeared in any phase 4 QA-A page.
