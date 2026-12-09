@@ -24,6 +24,13 @@ const BFF_ALLOWLIST: readonly AllowRule[] = [
   { method: "GET", pattern: /^trips\/[^/]+$/ },
   { method: "GET", pattern: /^tour-guides$/ },
   { method: "GET", pattern: /^visa-requirements$/ },
+  // Catalog reads for the admin catalog and visa pages (writes go through admin/**).
+  { method: "GET", pattern: /^countries$/ },
+  { method: "GET", pattern: /^countries\/[^/]+$/ },
+  { method: "GET", pattern: /^destinations$/ },
+  { method: "GET", pattern: /^destinations\/[^/]+$/ },
+  { method: "GET", pattern: /^destinations\/[^/]+\/tourist-places$/ },
+  { method: "GET", pattern: /^tourist-places\/[^/]+$/ },
   { method: "GET", pattern: /^chat-rooms(\/.+)?$/ },
   { method: "POST", pattern: /^chat-rooms(\/.+)?$/ },
   { method: "POST", pattern: /^ws\/ticket$/ },

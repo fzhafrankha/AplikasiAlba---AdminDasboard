@@ -35,6 +35,48 @@ describe("isAllowed", () => {
     expect(isAllowed(method, path)).toBe(true);
   });
 
+  // Catalog READ endpoints the admin catalog/visa pages need (Task 19). Reads only.
+  it.each([
+    ["GET", "countries"],
+    ["GET", "countries/abc"],
+    ["GET", "destinations"],
+    ["GET", "destinations/abc"],
+    ["GET", "destinations/abc/tourist-places"],
+    ["GET", "tourist-places/abc"],
+  ])("allows catalog read %s %s", (method, path) => {
+    expect(isAllowed(method, path)).toBe(true);
+  });
+
+  it.each([
+    ["GET", "countries/x/y"],
+    ["GET", "countries/x/destinations"],
+    // decoded once, then matched: "countries%2Fx%2Fy" is "countries/x/y"; double encoding is refused outright
+    ["GET", "countries%2Fx%2Fy"],
+    ["GET", "countries%252Fx"],
+    ["GET", "countries/"],
+    ["GET", "destinations/x/y"],
+    ["GET", "destinations/x/tourist-places/y"],
+    ["GET", "tourist-places"],
+    ["GET", "tourist-places/x/crowd-patterns"],
+    ["GET", "countriesx"],
+    ["GET", "Countries"],
+    ["GET", "countries/%2e%2e/me"],
+    ["POST", "countries"],
+    ["PATCH", "countries/abc"],
+    ["DELETE", "countries/abc"],
+    ["POST", "destinations"],
+    ["PATCH", "destinations/abc"],
+    ["DELETE", "destinations/abc"],
+    ["POST", "destinations/abc/tourist-places"],
+    ["POST", "tourist-places"],
+    ["PATCH", "tourist-places/abc"],
+    ["DELETE", "tourist-places/abc"],
+    ["PUT", "tourist-places/abc/crowd-patterns"],
+    ["PUT", "countries/abc"],
+  ])("rejects catalog non-read or near-miss %s %s", (method, path) => {
+    expect(isAllowed(method, path)).toBe(false);
+  });
+
   it.each([
     ["GET", "me/export"],
     ["POST", "ai/chat"],
