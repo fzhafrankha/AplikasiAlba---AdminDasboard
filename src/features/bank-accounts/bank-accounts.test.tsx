@@ -212,6 +212,50 @@ describe("edit", () => {
   });
 });
 
+describe("deactivate (I-5)", () => {
+  it("asks first, naming bank and currency, and cancelling sends nothing", async () => {
+    const user = userEvent.setup();
+    mount();
+    await screen.findByText("BCA");
+    await user.click(within(rowOf("BCA")).getByRole("button", { name: "Nonaktifkan" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("BCA");
+    expect(dialog.textContent).toContain("IDR");
+    expect(dialog.textContent).toContain("Traveller tidak bisa lagi memilih rekening ini");
+    expect(writes()).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Batal" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("confirming sends exactly one PATCH {is_active:false}, even on a double click", async () => {
+    writeResponse = () => {
+      accounts = [{ ...IDR, is_active: false }, USD];
+      return envelope({ ...IDR, is_active: false });
+    };
+    const user = userEvent.setup();
+    mount();
+    await screen.findByText("BCA");
+    await user.click(within(rowOf("BCA")).getByRole("button", { name: "Nonaktifkan" }));
+    await user.dblClick(screen.getByRole("button", { name: "Ya, nonaktifkan rekening" }));
+    expect(await screen.findByText("Rekening dinonaktifkan.")).toBeTruthy();
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]?.method).toBe("PATCH");
+    expect(JSON.parse(writes()[0]?.body ?? "{}")).toEqual({ is_active: false });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("activation stays a single click without any confirmation", async () => {
+    const user = userEvent.setup();
+    mount();
+    await screen.findByText("Wise");
+    await user.click(within(rowOf("Wise")).getByRole("button", { name: "Aktifkan" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await screen.findByText("Rekening diaktifkan.");
+    expect(writes()).toHaveLength(1);
+  });
+});
+
 describe("delete", () => {
   it("asks for confirmation first", async () => {
     const user = userEvent.setup();

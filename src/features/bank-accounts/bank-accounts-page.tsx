@@ -29,12 +29,21 @@ const MSG_REMOVED = "Rekening dihapus.";
 const MSG_DEACTIVATED = "Rekening sudah pernah dipakai pembayaran sehingga tidak dihapus; statusnya dinonaktifkan.";
 const MSG_UNKNOWN = "Permintaan hapus diterima, tetapi daftar belum bisa dimuat ulang. Muat ulang daftar untuk melihat hasilnya.";
 
+function confirmMessage({ kind, account }: RowJob): string {
+  const label = `${account.bank_name} ${account.account_number} (${account.currency})`;
+  if (kind === "delete") {
+    return `Hapus rekening ${label}? Jika sudah dipakai pembayaran, rekening hanya dinonaktifkan.`;
+  }
+  return `Nonaktifkan rekening ${label}? Traveller tidak bisa lagi memilih rekening ini, dan bila ini satu-satunya rekening aktif ${account.currency}, pembayaran dalam ${account.currency} tidak punya tujuan transfer sampai ada rekening aktif lain.`;
+}
+
 export function BankAccountsPage(): React.JSX.Element {
   const queryClient = useQueryClient();
   const { data, error, refetch } = useBankAccounts();
   const currencies = useSupportedCurrencies().data ?? [];
   const [editor, setEditor] = useState<Editor>(null);
-  const [confirmDelete, setConfirmDelete] = useState<BankAccount | null>(null);
+  // Deleting and deactivating (toggle of an active account) both ask first; activating is one click.
+  const [confirming, setConfirming] = useState<RowJob | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   // The backend answers {deleted:true} both when it removed the row and when it only deactivated it
@@ -62,7 +71,7 @@ export function BankAccountsPage(): React.JSX.Element {
     } catch (err) {
       setNotice({ kind: "error", text: errorMessage(err) });
     }
-    setConfirmDelete(null);
+    setConfirming(null);
   });
 
   function saved(message: string): void {
@@ -133,10 +142,16 @@ export function BankAccountsPage(): React.JSX.Element {
                         <Button type="button" size="sm" variant="outline" onClick={() => setEditor({ kind: "edit", account })}>
                           Ubah
                         </Button>
-                        <Button type="button" size="sm" variant="outline" disabled={row.pending} onClick={() => void row.run({ kind: "toggle", account })}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={row.pending}
+                          onClick={() => (account.is_active ? setConfirming({ kind: "toggle", account }) : void row.run({ kind: "toggle", account }))}
+                        >
                           {account.is_active ? "Nonaktifkan" : "Aktifkan"}
                         </Button>
-                        <Button type="button" size="sm" variant="destructive" disabled={row.pending} onClick={() => setConfirmDelete(account)}>
+                        <Button type="button" size="sm" variant="destructive" disabled={row.pending} onClick={() => setConfirming({ kind: "delete", account })}>
                           Hapus
                         </Button>
                       </div>
@@ -150,14 +165,14 @@ export function BankAccountsPage(): React.JSX.Element {
       ) : error ? null : (
         <p className="text-sm text-muted-foreground">Memuat rekening…</p>
       )}
-      {confirmDelete ? (
+      {confirming ? (
         <ConfirmBar
-          title="Konfirmasi hapus rekening"
-          message={`Hapus rekening ${confirmDelete.bank_name} ${confirmDelete.account_number} (${confirmDelete.currency})? Jika sudah dipakai pembayaran, rekening hanya dinonaktifkan.`}
-          confirmLabel="Ya, hapus rekening"
+          title={confirming.kind === "delete" ? "Konfirmasi hapus rekening" : "Konfirmasi nonaktifkan rekening"}
+          message={confirmMessage(confirming)}
+          confirmLabel={confirming.kind === "delete" ? "Ya, hapus rekening" : "Ya, nonaktifkan rekening"}
           pending={row.pending}
-          onConfirm={() => void row.run({ kind: "delete", account: confirmDelete })}
-          onCancel={() => setConfirmDelete(null)}
+          onConfirm={() => void row.run(confirming)}
+          onCancel={() => setConfirming(null)}
         />
       ) : null}
     </div>
