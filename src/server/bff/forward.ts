@@ -75,7 +75,47 @@ export async function callBackend(
   }
 }
 
-export async function forward(
+// Returns a 403 BAD_ORIGIN response, or null when the Origin header matches the host.
+// Required on every non-GET route that carries cookie credentials.
+export function assertSameOrigin(req: Request): Response | null {
+  return originMatches(req)
+    ? null
+    : errorResponse(403, "BAD_ORIGIN", "Origin tidak diizinkan.");
+}
+
+// Turns any thrown error (bad env, body read failure, ...) into the BFF error envelope.
+export async function guarded(run: () => Promise<Response>): Promise<Response> {
+  try {
+    return await run();
+  } catch (err) {
+    console.error("bff: unhandled error:", err instanceof Error ? err.message : "unknown");
+    return errorResponse(500, "INTERNAL_ERROR", "Terjadi kesalahan internal.");
+  }
+}
+
+// Mirrors a backend response to the browser: hop-by-hop and Set-Cookie headers dropped, no-store.
+export function relayResponse(upstream: Response): Response {
+  const out = new Headers();
+  upstream.headers.forEach((value, name) => {
+    if (!STRIPPED_RESPONSE_HEADERS.has(name.toLowerCase())) out.set(name, value);
+  });
+  out.set("Cache-Control", "no-store");
+  return new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: out,
+  });
+}
+
+export function forward(
+  req: Request,
+  path: string[],
+  accessToken: string | null,
+): Promise<Response> {
+  return guarded(() => forwardUnguarded(req, path, accessToken));
+}
+
+async function forwardUnguarded(
   req: Request,
   path: string[],
   accessToken: string | null,
@@ -86,8 +126,9 @@ export async function forward(
   if (normalized === null || !isAllowed(method, joined)) {
     return errorResponse(404, "ROUTE_NOT_FOUND", "Rute tidak ditemukan.");
   }
-  if (!SAFE_METHODS.has(method) && !originMatches(req)) {
-    return errorResponse(403, "BAD_ORIGIN", "Origin tidak diizinkan.");
+  if (!SAFE_METHODS.has(method)) {
+    const badOrigin = assertSameOrigin(req);
+    if (badOrigin) return badOrigin;
   }
 
   const headers = new Headers();
@@ -103,14 +144,5 @@ export async function forward(
     accessToken,
     req,
   });
-  const out = new Headers();
-  upstream.headers.forEach((value, name) => {
-    if (!STRIPPED_RESPONSE_HEADERS.has(name.toLowerCase())) out.set(name, value);
-  });
-  out.set("Cache-Control", "no-store");
-  return new Response(upstream.body, {
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers: out,
-  });
+  return relayResponse(upstream);
 }

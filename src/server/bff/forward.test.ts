@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { callBackend, forward } from "./forward";
+import { assertSameOrigin, callBackend, forward } from "./forward";
 
 const SECRET = "s".repeat(32);
 const BASE = "http://backend.test/api/v1";
@@ -212,5 +212,40 @@ describe("callBackend", () => {
     fetchMock.mockClear();
     await callBackend("me", {}, { accessToken: "" });
     expect(sentRequest().headers.get("authorization")).toBeNull();
+  });
+});
+
+describe("forward error guard", () => {
+  it("returns 500 INTERNAL_ERROR no-store when the body cannot be read", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const req = makeReq("admin/payments", { method: "POST", headers: { origin: ORIGIN } });
+    vi.spyOn(req, "arrayBuffer").mockRejectedValue(new Error("boom"));
+    const res = await forward(req, ["admin", "payments"], null);
+    expect(res.status).toBe(500);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect((await res.json()).error.code).toBe("INTERNAL_ERROR");
+    spy.mockRestore();
+  });
+
+  it("returns 500 INTERNAL_ERROR when server config is invalid", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("ALBA_BFF_SHARED_SECRET", "");
+    vi.resetModules();
+    const { forward: freshForward } = await import("./forward");
+    const res = await freshForward(makeReq("admin/payments"), ["admin", "payments"], null);
+    expect(res.status).toBe(500);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    vi.stubEnv("ALBA_BFF_SHARED_SECRET", SECRET);
+    spy.mockRestore();
+  });
+});
+
+describe("assertSameOrigin", () => {
+  it("returns null for a matching Origin and a 403 BAD_ORIGIN otherwise", async () => {
+    expect(assertSameOrigin(makeReq("x", { headers: { origin: ORIGIN } }))).toBeNull();
+    const bad = assertSameOrigin(makeReq("x", { headers: { origin: "http://evil.test" } }));
+    expect(bad?.status).toBe(403);
+    expect((await bad?.json()).error.code).toBe("BAD_ORIGIN");
+    expect(assertSameOrigin(makeReq("x"))?.status).toBe(403);
   });
 });

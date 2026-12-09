@@ -1,0 +1,215 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { publicConfig } from "@/config/public";
+
+import { ApiError, request, setRedirectToLogin } from "./api";
+import { ensureFreshSession, startSessionRefresh } from "./refresh";
+
+const OVERVIEW = "/api/bff/admin/overview";
+const COOKIE = publicConfig.cookieNames.exp;
+const nowSec = (): number => Math.floor(Date.now() / 1000);
+
+function setExp(sec: number | null): void {
+  document.cookie = `${COOKIE}=${sec ?? ""}; Path=/; Max-Age=${sec === null ? 0 : 3600}`;
+}
+
+// Minimal FIFO mutex standing in for navigator.locks (really serializes callbacks).
+function makeLocks(): { request: (name: string, cb: () => Promise<void>) => Promise<void>; held: number } {
+  let tail: Promise<unknown> = Promise.resolve();
+  const locks = {
+    held: 0,
+    request(_name: string, cb: () => Promise<void>): Promise<void> {
+      const run = tail.then(async () => {
+        locks.held += 1;
+        expect(locks.held).toBe(1);
+        try {
+          return await cb();
+        } finally {
+          locks.held -= 1;
+        }
+      });
+      tail = run.catch(() => undefined);
+      return run;
+    },
+  };
+  return locks;
+}
+
+const envelope = (code: string, status: number): Response =>
+  Response.json({ success: false, error: { code, message: code, details: null } }, { status });
+
+type Backend = { refreshCalls: number; overviewOk: number; overviewCalls: number };
+
+function installBackend(opts: { refreshOutcome: "ok" | "dead" }): Backend {
+  const state: Backend = { refreshCalls: 0, overviewOk: 0, overviewCalls: 0 };
+  let valid = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/auth/refresh") {
+        state.refreshCalls += 1;
+        await new Promise((r) => setTimeout(r, 10));
+        if (opts.refreshOutcome === "dead") {
+          setExp(null);
+          return envelope("INVALID_REFRESH_TOKEN", 401);
+        }
+        valid = true;
+        setExp(nowSec() + 900);
+        return Response.json({ success: true, data: { expires_at: "x" } });
+      }
+      state.overviewCalls += 1;
+      if (!valid) return envelope("INVALID_TOKEN", 401);
+      state.overviewOk += 1;
+      return Response.json({ success: true, data: {} });
+    }),
+  );
+  return state;
+}
+
+let redirect: ReturnType<typeof vi.fn<() => void>>;
+
+beforeEach(() => {
+  redirect = vi.fn<() => void>();
+  setRedirectToLogin(redirect);
+  setExp(nowSec() - 100);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  Reflect.deleteProperty(navigator, "locks");
+  setExp(null);
+});
+
+function stubLocks(): void {
+  Object.defineProperty(navigator, "locks", { configurable: true, value: makeLocks() });
+}
+
+describe.each([
+  ["navigator.locks", stubLocks],
+  ["in-tab fallback (no navigator.locks)", () => undefined],
+])("10 parallel requests with an expired session (%s)", (_name, setup) => {
+  beforeEach(setup);
+
+  it("refreshes exactly once and all 10 requests succeed", async () => {
+    const backend = installBackend({ refreshOutcome: "ok" });
+    const results = await Promise.all(Array.from({ length: 10 }, () => request(OVERVIEW)));
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(backend.refreshCalls).toBe(1);
+    expect(backend.overviewOk).toBe(10);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("on INVALID_REFRESH_TOKEN all 10 end in a login redirect with no second refresh", async () => {
+    const backend = installBackend({ refreshOutcome: "dead" });
+    const results = await Promise.allSettled(Array.from({ length: 10 }, () => request(OVERVIEW)));
+    for (const r of results) {
+      expect(r.status).toBe("rejected");
+      const reason = (r as PromiseRejectedResult).reason as ApiError;
+      expect(reason).toBeInstanceOf(ApiError);
+      expect(reason.code).toBe("INVALID_REFRESH_TOKEN");
+    }
+    expect(backend.refreshCalls).toBe(1);
+    expect(redirect).toHaveBeenCalled();
+  });
+});
+
+describe("ensureFreshSession", () => {
+  it("skips the refresh when another tab renewed alba_exp while waiting for the lock", async () => {
+    const locks = makeLocks();
+    Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
+    const backend = installBackend({ refreshOutcome: "ok" });
+
+    let release: () => void = () => undefined;
+    const otherTab = locks.request("alba-refresh", () => new Promise<void>((r) => (release = r)));
+    const waiting = ensureFreshSession();
+    await new Promise((r) => setTimeout(r, 5));
+    setExp(nowSec() + 900); // other tab refreshed
+    release();
+    await otherTab;
+    await waiting;
+    expect(backend.refreshCalls).toBe(0);
+  });
+
+  it("refreshes once when alba_exp is missing (unknown)", async () => {
+    setExp(null);
+    const backend = installBackend({ refreshOutcome: "ok" });
+    await ensureFreshSession();
+    expect(backend.refreshCalls).toBe(1);
+  });
+
+  it("does not refresh a session that is comfortably fresh", async () => {
+    setExp(nowSec() + 900);
+    const backend = installBackend({ refreshOutcome: "ok" });
+    await ensureFreshSession();
+    expect(backend.refreshCalls).toBe(0);
+  });
+});
+
+describe("request", () => {
+  it("redirects on TOKEN_REVOKED without any refresh", async () => {
+    const backend = installBackend({ refreshOutcome: "ok" });
+    vi.stubGlobal("fetch", vi.fn(async () => envelope("TOKEN_REVOKED", 401)));
+    await expect(request(OVERVIEW)).rejects.toMatchObject({ status: 401, code: "TOKEN_REVOKED" });
+    expect(redirect).toHaveBeenCalledTimes(1);
+    expect(backend.refreshCalls).toBe(0);
+  });
+
+  it("throws ApiError built from the envelope for other failures and does not redirect", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          { success: false, error: { code: "FORBIDDEN", message: "no", details: { a: 1 } } },
+          { status: 403 },
+        ),
+      ),
+    );
+    await expect(request(OVERVIEW)).rejects.toMatchObject({
+      status: 403,
+      code: "FORBIDDEN",
+      message: "no",
+      details: { a: 1 },
+    });
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("gives up after one retry when the retried call is still INVALID_TOKEN", async () => {
+    setExp(nowSec() + 900);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/auth/refresh"
+        ? Response.json({ success: true, data: {} })
+        : envelope("INVALID_TOKEN", 401),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(request(OVERVIEW)).rejects.toMatchObject({ code: "INVALID_TOKEN" });
+    expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual([OVERVIEW, "/api/auth/refresh", OVERVIEW]);
+  });
+
+  it("sends same-origin credentials", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ success: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    await request(OVERVIEW, { method: "GET" });
+    expect((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].credentials).toBe("same-origin");
+  });
+});
+
+describe("startSessionRefresh", () => {
+  it("refreshes leeway seconds before alba_exp and stops when cancelled", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-09T10:00:00Z"));
+    setExp(nowSec() + 300);
+    const backend = installBackend({ refreshOutcome: "ok" });
+    const stop = startSessionRefresh();
+
+    await vi.advanceTimersByTimeAsync((300 - publicConfig.refreshLeewaySeconds) * 1000 - 1);
+    expect(backend.refreshCalls).toBe(0);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(backend.refreshCalls).toBe(1);
+
+    stop();
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(backend.refreshCalls).toBe(1);
+  });
+});
