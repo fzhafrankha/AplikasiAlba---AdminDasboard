@@ -397,6 +397,28 @@ describe("cancel booking", () => {
     expect(calls.filter((c) => c.method === "GET" && /\/api\/bff\/bookings\/[^/]+$/.test(c.path)).length).toBeGreaterThanOrEqual(2);
   });
 
+  it("after a successful cancel also invalidates payments, refunds and overview, but not on failure", async () => {
+    const client = retryless();
+    const keys = [["admin", "payments", "list", {}], ["admin", "refunds", { status: "pending", page: 1 }], ["admin", "overview"]] as const;
+    const seed = (): void => keys.forEach((key) => client.setQueryData(key, { seeded: true }));
+    const stale = (): boolean[] => keys.map((key) => client.getQueryState(key)?.isInvalidated ?? false);
+
+    seed();
+    cancelResponse = () => failure(422, "INVALID_BOOKING_STATUS");
+    const user = userEvent.setup();
+    mountDetail(client);
+    await user.click(await screen.findByRole("button", { name: "Batalkan booking" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByLabelText("Alasan pembatalan"), "sengketa");
+    await user.click(within(dialog).getByRole("button", { name: "Ya, batalkan booking" }));
+    await within(dialog).findByRole("alert");
+    expect(stale()).toEqual([false, false, false]);
+
+    cancelResponse = null;
+    await user.click(within(dialog).getByRole("button", { name: "Ya, batalkan booking" }));
+    await waitFor(() => expect(stale()).toEqual([true, true, true]));
+  });
+
   it("shows the backend reason when cancelling fails, and does not retry", async () => {
     cancelResponse = () => failure(422, "INVALID_BOOKING_STATUS");
     const { user, dialog } = await openCancel();

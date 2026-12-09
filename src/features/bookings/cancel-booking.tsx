@@ -85,6 +85,10 @@ export function CancelBookingPanel({
       return setError(errorMessage(err));
     }
     await queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+    // Cancelling rejects pending proofs and may create a refund: other areas' cached data is stale now.
+    void queryClient.invalidateQueries({ queryKey: ["admin", "payments"] }); // owner: payments
+    void queryClient.invalidateQueries({ queryKey: ["admin", "refunds"] }); // owner: refunds
+    void queryClient.invalidateQueries({ queryKey: ["admin", "overview"] }); // owner: overview
     onCancelled();
   });
 

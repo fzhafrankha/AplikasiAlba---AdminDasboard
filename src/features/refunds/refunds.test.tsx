@@ -314,6 +314,20 @@ describe("complete refund", () => {
     await waitFor(() => expect(listCalls().length).toBeGreaterThanOrEqual(2));
   });
 
+  it("after completing also invalidates the overview and payments caches", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const keys = [["admin", "overview"], ["admin", "payments", "list", {}]] as const;
+    keys.forEach((key) => client.setQueryData(key, { seeded: true }));
+    const user = userEvent.setup();
+    mount(client);
+    await openDetail(A_ID);
+    await user.type(screen.getByLabelText("Nomor referensi transfer"), "TRF-9");
+    expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([false, false]);
+    await user.click(screen.getByRole("button", { name: "Tandai sudah ditransfer" }));
+    await screen.findByText("Refund berhasil diselesaikan.");
+    expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true]);
+  });
+
   it("rejects an empty reference before any request", async () => {
     const user = userEvent.setup();
     mount();

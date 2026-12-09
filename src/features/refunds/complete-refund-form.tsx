@@ -65,6 +65,9 @@ export function CompleteRefundForm({ refundId, onDone }: { refundId: string; onD
       return setSubmitError(errorMessage(err));
     }
     await queryClient.invalidateQueries({ queryKey: REFUNDS_KEY });
+    // A completed refund changes payment refunded amounts and the overview counters.
+    void queryClient.invalidateQueries({ queryKey: ["admin", "overview"] }); // owner: overview
+    void queryClient.invalidateQueries({ queryKey: ["admin", "payments"] }); // owner: payments
     onDone();
   });
 
