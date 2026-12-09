@@ -12,6 +12,7 @@ export function TextField({
   type = "text",
   hint,
   inputMode,
+  max,
 }: {
   id: string;
   label: string;
@@ -20,11 +21,12 @@ export function TextField({
   type?: string;
   hint?: string;
   inputMode?: "decimal" | "numeric";
+  max?: string;
 }): React.JSX.Element {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} type={type} inputMode={inputMode} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" />
+      <Input id={id} type={type} inputMode={inputMode} max={max} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" />
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
