@@ -93,11 +93,22 @@ describe("POST /api/auth/refresh", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("returns 502 BAD_BACKEND_RESPONSE when the backend payload lacks tokens", async () => {
-    fetchMock.mockResolvedValue(Response.json({ success: true, data: {} }));
-    const res = await refresh(post("/api/auth/refresh", "alba_rt=R"));
-    expect(res.status).toBe(502);
-    expect(res.headers.getSetCookie()).toHaveLength(0);
+  it("drops the spent session with a fatal 401 when the 2xx payload is unusable", async () => {
+    const payloads = [
+      { success: true, data: {} },
+      { success: true, data: { tokens: { ...tokens, access_token_expires_at: "nope" } } },
+      { success: true, data: { tokens: { ...tokens, refresh_token_expires_at: "nope" } } },
+    ];
+    for (const payload of payloads) {
+      fetchMock.mockResolvedValueOnce(Response.json(payload));
+      const res = await refresh(post("/api/auth/refresh", "alba_rt=R"));
+      expect(res.status).toBe(401);
+      expect((await res.json()).error.code).toBe("INVALID_REFRESH_TOKEN");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      const set = res.headers.getSetCookie();
+      expect(set).toHaveLength(4);
+      expect(set.every((c) => c.includes("Max-Age=0"))).toBe(true);
+    }
   });
 });
 
@@ -116,6 +127,22 @@ describe("POST /api/auth/logout", () => {
 
   it("still clears cookies when the backend is unreachable", async () => {
     fetchMock.mockRejectedValue(new TypeError("down"));
+    const res = await logout(post("/api/auth/logout", "alba_at=AT; alba_rt=RT"));
+    expect(res.status).toBe(200);
+    expect(res.headers.getSetCookie()).toHaveLength(4);
+  });
+
+  it("clears cookies without calling the backend when there is no access token", async () => {
+    const res = await logout(post("/api/auth/logout", "alba_rt=RT"));
+    expect(res.status).toBe(200);
+    expect(res.headers.getSetCookie()).toHaveLength(4);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("clears cookies even when the backend rejects an expired access token", async () => {
+    fetchMock.mockResolvedValue(
+      Response.json({ success: false, error: { code: "INVALID_TOKEN", message: "x", details: null } }, { status: 401 }),
+    );
     const res = await logout(post("/api/auth/logout", "alba_at=AT; alba_rt=RT"));
     expect(res.status).toBe(200);
     expect(res.headers.getSetCookie()).toHaveLength(4);

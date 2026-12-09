@@ -30,8 +30,9 @@ export function readSessionExpiry(): number | null {
 
 function isFresh(exp: number | null, staleExp: number | null | undefined): boolean {
   if (exp === null) return false;
-  // The caller's token was rejected: only a changed alba_exp proves someone renewed it.
-  if (staleExp !== undefined && staleExp !== null && exp === staleExp) return false;
+  // The caller's token was rejected (or its timer fired): a changed alba_exp proves someone
+  // renewed it, whatever this clock says. Comparing against local time here would loop under skew.
+  if (staleExp !== undefined && staleExp !== null) return exp !== staleExp;
   return exp - Date.now() / 1000 > publicConfig.refreshLeewaySeconds;
 }
 
@@ -81,9 +82,15 @@ export function startSessionRefresh(): () => void {
     if (stopped) return;
     const exp = readSessionExpiry();
     if (exp === null) return; // unknown expiry: the 401 path will refresh when needed
-    const delayMs = Math.max(0, (exp - publicConfig.refreshLeewaySeconds) * 1000 - Date.now());
+    const delayMs = Math.max(
+      publicConfig.minRefreshDelaySeconds * 1000,
+      (exp - publicConfig.refreshLeewaySeconds) * 1000 - Date.now(),
+    );
     timer = setTimeout(() => {
-      ensureFreshSession().then(schedule, () => undefined);
+      ensureFreshSession(exp).then(() => {
+        // Unchanged alba_exp after a "successful" refresh: do not spin on it.
+        if (readSessionExpiry() !== exp) schedule();
+      }, () => undefined);
     }, delayMs);
   };
 

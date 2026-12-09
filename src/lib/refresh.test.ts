@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { publicConfig } from "@/config/public";
 
-import { ApiError, request, setRedirectToLogin } from "./api";
+import { ApiError, logout, request, setRedirectToLogin } from "./api";
 import { ensureFreshSession, startSessionRefresh } from "./refresh";
 
 const OVERVIEW = "/api/bff/admin/overview";
@@ -48,6 +48,7 @@ function installBackend(opts: { refreshOutcome: "ok" | "dead" }): Backend {
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === "/api/auth/logout") return Response.json({ success: true, data: {} });
       if (url === "/api/auth/refresh") {
         state.refreshCalls += 1;
         await new Promise((r) => setTimeout(r, 10));
@@ -195,6 +196,109 @@ describe("request", () => {
   });
 });
 
+describe.each([
+  ["navigator.locks", stubLocks],
+  ["in-tab fallback (no navigator.locks)", () => undefined],
+])("late 401s after the refresh finished (%s)", (_name, setup) => {
+  beforeEach(setup);
+
+  it("refreshes once even if the new alba_exp looks stale to the local clock", async () => {
+    const state = { refreshCalls: 0, ok: 0 };
+    let valid = false;
+    let index = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === "/api/auth/refresh") {
+          state.refreshCalls += 1;
+          await new Promise((r) => setTimeout(r, 10));
+          valid = true;
+          setExp(nowSec() + 10); // inside the leeway, as under client clock skew
+          return Response.json({ success: true, data: {} });
+        }
+        const late = index++ >= 5;
+        const rejected = !valid; // judged with the token the request carried
+        if (late) await new Promise((r) => setTimeout(r, 60)); // 401 arrives after refresh resolved
+        if (rejected) return envelope("INVALID_TOKEN", 401);
+        state.ok += 1;
+        return Response.json({ success: true });
+      }),
+    );
+    const results = await Promise.all(Array.from({ length: 10 }, () => request(OVERVIEW)));
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(state.refreshCalls).toBe(1);
+    expect(state.ok).toBe(10);
+  });
+});
+
+describe("transient refresh failure", () => {
+  it("surfaces ApiError without redirect and lets the next call refresh again", async () => {
+    let refreshCalls = 0;
+    let valid = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === "/api/auth/refresh") {
+          refreshCalls += 1;
+          if (refreshCalls === 1) return envelope("BACKEND_UNAVAILABLE", 502);
+          valid = true;
+          setExp(nowSec() + 900);
+          return Response.json({ success: true, data: {} });
+        }
+        return valid ? Response.json({ success: true }) : envelope("INVALID_TOKEN", 401);
+      }),
+    );
+    await expect(request(OVERVIEW)).rejects.toMatchObject({ status: 502, code: "BACKEND_UNAVAILABLE" });
+    expect(redirect).not.toHaveBeenCalled();
+
+    const res = await request(OVERVIEW);
+    expect(res.ok).toBe(true);
+    expect(refreshCalls).toBe(2);
+  });
+});
+
+describe("dead session clears cookies before redirecting", () => {
+  it("POSTs /api/auth/logout then redirects on TOKEN_REVOKED, even if the logout call fails", async () => {
+    const order: string[] = [];
+    redirect.mockImplementation(() => order.push("redirect"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === "/api/auth/logout") {
+          order.push(`logout:${init?.method}`);
+          throw new TypeError("network");
+        }
+        return envelope("TOKEN_REVOKED", 401);
+      }),
+    );
+    await expect(request(OVERVIEW)).rejects.toMatchObject({ code: "TOKEN_REVOKED" });
+    expect(order).toEqual(["logout:POST", "redirect"]);
+  });
+
+  it("logout() renews a stale session, clears it server-side, then redirects", async () => {
+    const order: string[] = [];
+    redirect.mockImplementation(() => order.push("redirect"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        order.push(String(input));
+        setExp(nowSec() + 900);
+        return Response.json({ success: true, data: {} });
+      }),
+    );
+    await logout();
+    expect(order).toEqual(["/api/auth/refresh", "/api/auth/logout", "redirect"]);
+  });
+
+  it("logout() ignores a failing refresh", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/auth/refresh" ? envelope("INVALID_REFRESH_TOKEN", 401) : Response.json({ success: true }),
+    ));
+    await logout();
+    expect(redirect).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("startSessionRefresh", () => {
   it("refreshes leeway seconds before alba_exp and stops when cancelled", async () => {
     vi.useFakeTimers();
@@ -211,5 +315,22 @@ describe("startSessionRefresh", () => {
     stop();
     await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
     expect(backend.refreshCalls).toBe(1);
+  });
+
+  it("never schedules sooner than the floor and does not spin when alba_exp stays unchanged", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-09T10:00:00Z"));
+    setExp(nowSec() - 5000); // client clock far ahead of the server
+    const fetchMock = vi.fn(async () => Response.json({ success: true, data: {} })); // exp unchanged
+    vi.stubGlobal("fetch", fetchMock);
+    const stop = startSessionRefresh();
+
+    await vi.advanceTimersByTimeAsync(publicConfig.minRefreshDelaySeconds * 1000 - 1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    stop();
   });
 });

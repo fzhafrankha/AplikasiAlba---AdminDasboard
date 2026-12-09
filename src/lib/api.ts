@@ -44,7 +44,30 @@ function send(path: string, init: RequestInit | undefined): Promise<Response> {
   return fetch(path, { ...init, credentials: "same-origin" });
 }
 
-function sessionDead(code: string): never {
+const LOGOUT_URL = "/api/auth/logout";
+let clearing: Promise<void> | null = null;
+
+// Best effort: asks the server to clear the httpOnly cookies JS cannot touch. Uses fetch
+// directly (not request) so a failure can never recurse into the retry/redirect logic.
+function clearServerSession(): Promise<void> {
+  clearing ??= fetch(LOGOUT_URL, { method: "POST", credentials: "same-origin" })
+    .then(() => undefined, () => undefined)
+    .finally(() => {
+      clearing = null;
+    });
+  return clearing;
+}
+
+// Explicit user logout: renew the session first (the backend revoke needs a live access
+// token), then clear it server-side, then go to /login.
+export async function logout(): Promise<void> {
+  await ensureFreshSession().catch(() => undefined);
+  await clearServerSession();
+  redirectToLogin();
+}
+
+async function sessionDead(code: string): Promise<never> {
+  await clearServerSession();
   redirectToLogin();
   throw new ApiError(401, code, "Sesi berakhir, silakan login ulang.");
 }
@@ -62,7 +85,7 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
       try {
         await ensureFreshSession(expBefore);
       } catch (err) {
-        if (err instanceof SessionRefreshError && err.fatal) return sessionDead(err.code);
+        if (err instanceof SessionRefreshError && err.fatal) return await sessionDead(err.code);
         throw err instanceof SessionRefreshError
           ? new ApiError(err.status, err.code, "Gagal memperbarui sesi.")
           : err;
@@ -74,6 +97,6 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
 
   if (res.ok) return res;
   env ??= await readEnvelope(res);
-  if (DEAD_SESSION_CODES.has(env.code)) return sessionDead(env.code);
+  if (DEAD_SESSION_CODES.has(env.code)) return await sessionDead(env.code);
   throw new ApiError(res.status, env.code, env.message, env.details);
 }

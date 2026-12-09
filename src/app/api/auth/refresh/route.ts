@@ -5,13 +5,15 @@ import { clearSession, readRefreshToken, setTokens } from "@/server/session";
 
 const FATAL_CODES = new Set(["INVALID_REFRESH_TOKEN", "TOKEN_REVOKED"]);
 
+const isoDate = z.string().refine((v) => !Number.isNaN(Date.parse(v)), "invalid date");
+
 const refreshSchema = z.object({
   data: z.object({
     tokens: z.object({
       access_token: z.string().min(1),
-      access_token_expires_at: z.string(),
+      access_token_expires_at: isoDate,
       refresh_token: z.string().min(1),
-      refresh_token_expires_at: z.string(),
+      refresh_token_expires_at: isoDate,
     }),
   }),
 });
@@ -20,6 +22,15 @@ async function errorCode(upstream: Response): Promise<string | null> {
   const body: unknown = await upstream.clone().json().catch(() => null);
   const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
   return typeof code === "string" ? code : null;
+}
+
+// The backend already rotated the refresh token once it answered 2xx, so the old cookie is
+// spent: replaying it would make the backend revoke every session. Drop the session and tell
+// the client it is fatal (401) instead of leaving the burned token in place.
+function burnedSession(req: Request): Response {
+  const res = errorResponse(401, "INVALID_REFRESH_TOKEN", "Sesi tidak dapat diperbarui, silakan login ulang.");
+  clearSession(res, req);
+  return res;
 }
 
 // The only place the server refreshes a session. The browser serializes calls to it
@@ -53,15 +64,17 @@ export function POST(req: Request): Promise<Response> {
     }
 
     const parsed = refreshSchema.safeParse(await upstream.json().catch(() => null));
-    if (!parsed.success) {
-      return errorResponse(502, "BAD_BACKEND_RESPONSE", "Respons backend tidak valid.");
-    }
+    if (!parsed.success) return burnedSession(req);
     const { tokens } = parsed.data.data;
     const res = Response.json(
       { success: true, data: { expires_at: tokens.access_token_expires_at } },
       { headers: { "Cache-Control": "no-store" } },
     );
-    setTokens(res, tokens, req);
+    try {
+      setTokens(res, tokens, req);
+    } catch {
+      return burnedSession(req);
+    }
     return res;
   });
 }
