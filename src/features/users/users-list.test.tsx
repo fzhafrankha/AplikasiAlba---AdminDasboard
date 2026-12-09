@@ -95,6 +95,21 @@ describe("UsersPage list", () => {
     expect(params.has("page")).toBe(false);
   });
 
+  it("re-syncs the search box when the URL changes elsewhere, without pushing the stale term back", async () => {
+    search = new URLSearchParams("search=x");
+    const { rerenderPage } = renderWithClient(<UsersPage />);
+    await screen.findByText("Sari Support");
+    expect((screen.getByLabelText("Cari nama atau email") as HTMLInputElement).value).toBe("x");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    search = new URLSearchParams(); // e.g. the sidebar link or browser back cleared the filter
+    rerenderPage(<UsersPage />);
+    expect((screen.getByLabelText("Cari nama atau email") as HTMLInputElement).value).toBe("");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS * 2);
+    });
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("changing the role filter updates the URL and drops the page", async () => {
     search = new URLSearchParams("page=2");
     renderWithClient(<UsersPage />);

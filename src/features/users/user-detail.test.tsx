@@ -60,6 +60,21 @@ describe("detail and activity", () => {
     expect(screen.getByText(/Login terakhir/)).toBeTruthy();
   });
 
+  it("renders each booking in its own currency with every digit, never summed", async () => {
+    const base = ACTIVITY_TRAVELLER.recent_bookings[0];
+    activity = () =>
+      ok({
+        ...ACTIVITY_TRAVELLER,
+        recent_bookings: [
+          { ...base, id: "b1", total_price: "1000000000000", currency: "IDR" },
+          { ...base, id: "b2", total_price: "12.50", currency: "USD" },
+        ],
+      });
+    mount(TRAVELLER_ID);
+    expect(await screen.findByText("Rp 1.000.000.000.000")).toBeTruthy();
+    expect(screen.getByText("USD 12,50")).toBeTruthy();
+  });
+
   it("an activity failure does not hide the account (isolated), and offers retry", async () => {
     activity = () => fail(503, "BACKEND_UNAVAILABLE");
     mount(TRAVELLER_ID);
@@ -148,6 +163,31 @@ describe("disable / suspend", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ya, nonaktifkan" }));
     await waitFor(() => expect(screen.getByText(/Terlalu banyak permintaan/)).toBeTruthy());
     expect(callsTo("PATCH").length).toBe(1);
+  });
+});
+
+describe("backend rule codes are shown in Indonesian", () => {
+  const CASES: [string, string][] = [
+    ["CANNOT_DISABLE_SELF", "Anda tidak dapat menonaktifkan akun sendiri."],
+    ["LAST_SUPER_ADMIN", "Harus tersisa minimal satu super admin aktif."],
+    ["PHONE_ALREADY_REGISTERED", "Nomor telepon sudah terdaftar."],
+  ];
+  it.each(CASES)("status change: %s", async (code, text) => {
+    patch = () => fail(422, code);
+    mount(TRAVELLER_ID);
+    await userEvent.click(await screen.findByRole("button", { name: "Nonaktifkan" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ya, nonaktifkan" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(text);
+  });
+
+  it("admin sub-roles: CANNOT_REMOVE_OWN_SUPER_ADMIN", async () => {
+    me = MEVIEW_ADMIN;
+    patch = () => fail(422, "CANNOT_REMOVE_OWN_SUPER_ADMIN");
+    mount(ADMIN_ID);
+    await userEvent.click(await screen.findByLabelText("Ops"));
+    await userEvent.click(screen.getByRole("button", { name: "Simpan sub-role" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ya, simpan sub-role" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Anda tidak dapat mencabut super admin dari akun sendiri.");
   });
 });
 

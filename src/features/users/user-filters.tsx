@@ -17,6 +17,14 @@ const SELECT_CLASS = "h-8 rounded-lg border border-input bg-transparent px-2.5 t
 // after SEARCH_DEBOUNCE_MS without typing. Every filter change drops the page.
 export function UserFiltersBar({ filters, onChange }: { filters: UserFilters; onChange: (changes: FilterChange) => void }): React.JSX.Element {
   const [text, setText] = useState(filters.search);
+  const [seenSearch, setSeenSearch] = useState(filters.search);
+
+  // The URL changed from outside (sidebar link, browser back): follow it, otherwise the debounce below
+  // would push the stale text back into the URL. Adjusted during render so no stale frame is shown.
+  if (seenSearch !== filters.search) {
+    setSeenSearch(filters.search);
+    if (text.trim() !== filters.search) setText(filters.search);
+  }
 
   useEffect(() => {
     const wanted = text.trim();

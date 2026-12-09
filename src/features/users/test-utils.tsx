@@ -43,7 +43,10 @@ export function bodyOf(key: string): unknown {
   return JSON.parse(String(call?.[1]?.body));
 }
 
-export function renderWithClient(ui: ReactElement): ReturnType<typeof render> {
+export function renderWithClient(ui: ReactElement): ReturnType<typeof render> & { rerenderPage: (next: ReactElement) => void } {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  const wrap = (node: ReactElement): ReactElement => <QueryClientProvider client={client}>{node}</QueryClientProvider>;
+  const result = render(wrap(ui));
+  // Same client and same tree position, so component state survives (unlike a bare rerender).
+  return { ...result, rerenderPage: (next) => result.rerender(wrap(next)) };
 }
