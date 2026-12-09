@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 import { useSession } from "@/lib/permissions";
 
@@ -25,18 +25,14 @@ export function SupportPage(): React.JSX.Element {
   const socket = useChatSocket(); // the only socket on this page
   const inbox = useInbox({ unanswered: current.unanswered, page: current.page }, socket.status === "open");
 
-  // New message anywhere: refresh the inbox. A reconnect (second `connected`) may have missed events:
-  // resync everything that is on screen.
-  const connectedBefore = useRef(false);
+  // New message anywhere: refresh the inbox. Every `connected` (including the first: polling stops once
+  // the socket is open, and events from before the handshake never reach us) resyncs what is on screen.
   const { onMessage } = socket;
   useEffect(
     () =>
       onMessage((ev) => {
         if (ev.event === "message:new") void client.invalidateQueries({ queryKey: INBOX_KEY });
-        if (ev.event === "connected") {
-          if (connectedBefore.current) void client.invalidateQueries({ queryKey: SUPPORT_KEY });
-          connectedBefore.current = true;
-        }
+        if (ev.event === "connected") void client.invalidateQueries({ queryKey: SUPPORT_KEY });
       }),
     [onMessage, client],
   );

@@ -47,13 +47,20 @@ export function AssignControls({
   const assignedTo = room?.assigned_admin_id ?? null;
   const mine = assignedTo !== null && assignedTo === selfId;
   const other = assignedTo !== null && !mine;
+  // Unknown ownership (room not on the loaded inbox page) is treated like "someone else's": the
+  // backend Assign checks nothing, so be conservative.
+  const needsConfirm = room === undefined || other;
 
   return (
     <div className="flex flex-col items-start gap-2">
       {canAssign && !mine ? (
         confirming ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span>Percakapan ini sedang ditangani admin lain. Ambil alih?</span>
+            <span>
+              {room === undefined
+                ? "Status penanganan percakapan ini belum diketahui; mungkin sedang ditangani admin lain. Ambil alih?"
+                : "Percakapan ini sedang ditangani admin lain. Ambil alih?"}
+            </span>
             <Button type="button" size="sm" disabled={pending} onClick={() => void run()}>
               Ya, ambil alih
             </Button>
@@ -62,7 +69,7 @@ export function AssignControls({
             </Button>
           </div>
         ) : (
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => (other ? setConfirming(true) : void run())}>
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => (needsConfirm ? setConfirming(true) : void run())}>
             Ambil alih
           </Button>
         )

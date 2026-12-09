@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { publicConfig } from "@/config/public";
@@ -261,6 +262,22 @@ describe("sending", () => {
     expect(screen.getByText("Anda")).toBeTruthy();
   });
 
+  it("disables the message box and the file input while a send is pending, then re-enables them", async () => {
+    send = () => slow(ok(message({ id: "m-sent", sender_id: SELF_ID, content: "halo", created_at: "2026-12-09T09:00:00Z" }), 201), 150);
+    renderWithClient(<SupportPage />);
+    await screen.findByText("pesan 3");
+    const box = screen.getByLabelText("Pesan") as HTMLTextAreaElement;
+    const fileInput = screen.getByLabelText("Lampiran") as HTMLInputElement;
+    await userEvent.type(box, "halo");
+    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+    await waitFor(() => expect(box.disabled).toBe(true));
+    expect(fileInput.disabled).toBe(true);
+    expect(box.value).toBe("halo"); // not wiped mid-send
+    await waitFor(() => expect(box.disabled).toBe(false));
+    expect(fileInput.disabled).toBe(false);
+    expect(box.value).toBe("");
+  });
+
   it("does not send an empty or whitespace-only message", async () => {
     renderWithClient(<SupportPage />);
     await screen.findByText("pesan 3");
@@ -383,6 +400,37 @@ describe("live updates", () => {
     expect(callsTo(`GET ${HISTORY_A}`).length).toBe(before.history + 1);
   });
 
+  it("resyncs inbox and history exactly once on every connected event, then stays off the poll", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderWithClient(
+      <StrictMode>
+        <SupportPage />
+      </StrictMode>,
+    );
+    await screen.findByText("pesan 3");
+    // two failed attempts (outage), well under one poll interval
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(WS_MAX_DELAY_MS);
+      });
+      act(() => FakeWebSocket.last.drop());
+    }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(WS_MAX_DELAY_MS);
+    });
+    const before = { inbox: callsTo(INBOX).length, history: callsTo(`GET ${HISTORY_A}`).length };
+    expect(FakeWebSocket.live()).toHaveLength(1);
+    act(() => FakeWebSocket.last.accept()); // the FIRST connected of this page
+    await waitFor(() => expect(callsTo(INBOX).length).toBe(before.inbox + 1));
+    await waitFor(() => expect(callsTo(`GET ${HISTORY_A}`).length).toBe(before.history + 1));
+    // polling is stopped while open, and nothing else resyncs
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(publicConfig.pollIntervalMs * 3);
+    });
+    expect(callsTo(INBOX).length).toBe(before.inbox + 1);
+    expect(callsTo(`GET ${HISTORY_A}`).length).toBe(before.history + 1);
+  });
+
   it("unmount closes the socket", async () => {
     const { unmount } = renderWithClient(<SupportPage />);
     await screen.findByText("pesan 3");
@@ -482,6 +530,23 @@ describe("assign", () => {
     renderWithClient(<SupportPage />);
     await screen.findByRole("heading", { name: "Alex Tanaka" });
     expect(screen.queryByRole("button", { name: "Ambil alih" })).toBeNull();
+  });
+
+  it("asks for confirmation when the room's ownership is unknown (room not on the loaded inbox page)", async () => {
+    search = new URLSearchParams(`room=${ROOM_A}`);
+    inbox = () => json(inboxBody([ROOM_ANSWERED])); // ROOM_A is not on the page
+    renderWithClient(<SupportPage />);
+    await screen.findByText("pesan 3");
+    await screen.findAllByText("Alex Tanaka");
+    await userEvent.click(screen.getByRole("button", { name: "Ambil alih" }));
+    expect(callsTo(ASSIGN_A)).toHaveLength(0);
+    expect(screen.getByText(/belum diketahui/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Batal" }));
+    expect(screen.queryByText(/belum diketahui/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Ambil alih" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ya, ambil alih" }));
+    await screen.findByText("Percakapan diambil alih.");
+    expect(callsTo(ASSIGN_A)).toHaveLength(1);
   });
 
   it("shows the backend reason when assigning fails", async () => {

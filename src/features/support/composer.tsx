@@ -64,13 +64,14 @@ export function Composer({ roomId, onSent }: { roomId: string; onSent: (message:
       }}
     >
       <Label htmlFor="support-message">Pesan</Label>
-      <textarea id="support-message" rows={3} className={FIELD_CLASS} value={text} onChange={(e) => setText(e.target.value)} />
+      <textarea id="support-message" rows={3} className={FIELD_CLASS} disabled={pending} value={text} onChange={(e) => setText(e.target.value)} />
       <Label htmlFor="support-attachment">Lampiran</Label>
       <div className="flex flex-wrap items-center gap-2">
         <input
           id="support-attachment"
           ref={fileInput}
           type="file"
+          disabled={pending}
           accept={ATTACHMENT_ACCEPT}
           className="min-w-0 max-w-full text-sm"
           onChange={(e) => choose(e.target.files?.[0] ?? null)}
