@@ -9,6 +9,7 @@ import { groupByCurrency } from "@/lib/money";
 
 import { CurrencySection } from "./currency-section";
 import { isValid, readFilters, type RevenueFilters, toQueryString, validateFilters } from "./filters";
+import { REVENUE_ROW_LIMIT } from "./labels";
 import { REVENUE_KEY, useRevenue } from "./queries";
 import { RevenueFilterForm } from "./revenue-filters";
 
@@ -64,6 +65,8 @@ export function RevenuePage(): React.JSX.Element {
               summary={summary}
               tours={tours[summary.currency] ?? []}
               guides={guides[summary.currency] ?? []}
+              toursTruncated={data.by_tour.length >= REVENUE_ROW_LIMIT}
+              guidesTruncated={data.by_tour_guide.length >= REVENUE_ROW_LIMIT}
             />
           ))
         )

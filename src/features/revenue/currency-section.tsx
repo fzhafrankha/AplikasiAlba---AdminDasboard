@@ -2,12 +2,14 @@ import { type Column } from "@/components/data-table";
 import { Money } from "@/components/money";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-import { CARD_FIELDS, REVENUE_TABLE_LIMIT } from "./labels";
+import { CARD_FIELDS, REVENUE_ROW_LIMIT } from "./labels";
 import type { CurrencyRevenue, GuideRevenue, TourRevenue } from "./schemas";
 
+const EMPTY_TRUNCATED = `Tidak ada baris untuk mata uang ini dalam ${REVENUE_ROW_LIMIT} teratas; daftar dipotong oleh sistem.`;
+
 function SimpleTable<T>({
-  caption, columns, rows, rowKey,
-}: { caption: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string }): React.JSX.Element {
+  caption, columns, rows, rowKey, truncated,
+}: { caption: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; truncated: boolean }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1">
       <div className="overflow-x-auto rounded-lg border">
@@ -22,7 +24,7 @@ function SimpleTable<T>({
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={columns.length} className="px-3 py-4 text-center text-muted-foreground">Belum ada data.</td></tr>
+              <tr><td colSpan={columns.length} className="px-3 py-4 text-center text-muted-foreground">{truncated ? EMPTY_TRUNCATED : "Belum ada data."}</td></tr>
             ) : (
               rows.map((row) => (
                 <tr key={rowKey(row)} className="border-t">
@@ -33,8 +35,8 @@ function SimpleTable<T>({
           </tbody>
         </table>
       </div>
-      {rows.length >= REVENUE_TABLE_LIMIT ? (
-        <p className="text-xs text-muted-foreground">Menampilkan {REVENUE_TABLE_LIMIT} teratas berdasarkan pendapatan; data lain tidak ditampilkan.</p>
+      {truncated ? (
+        <p className="text-xs text-muted-foreground">Menampilkan {REVENUE_ROW_LIMIT} teratas berdasarkan pendapatan (semua mata uang); data lain tidak ditampilkan.</p>
       ) : null}
     </div>
   );
@@ -42,8 +44,8 @@ function SimpleTable<T>({
 
 // Everything for one currency lives in one section; nothing here is summed with another currency.
 export function CurrencySection({
-  summary, tours, guides,
-}: { summary: CurrencyRevenue; tours: TourRevenue[]; guides: GuideRevenue[] }): React.JSX.Element {
+  summary, tours, guides, toursTruncated, guidesTruncated,
+}: { summary: CurrencyRevenue; tours: TourRevenue[]; guides: GuideRevenue[]; toursTruncated: boolean; guidesTruncated: boolean }): React.JSX.Element {
   const { currency } = summary;
   const money = (amount: string): React.JSX.Element => <Money amount={amount} currency={currency} />;
   return (
@@ -65,6 +67,7 @@ export function CurrencySection({
         <SimpleTable
           caption={`Per tour (${currency})`}
           rows={tours}
+          truncated={toursTruncated}
           rowKey={(r) => r.tour_schedule_id}
           columns={[
             { key: "title", header: "Tour", cell: (r) => r.title },
@@ -75,6 +78,7 @@ export function CurrencySection({
         <SimpleTable
           caption={`Per tour guide (${currency})`}
           rows={guides}
+          truncated={guidesTruncated}
           rowKey={(r) => r.tourguide_id}
           columns={[
             { key: "guide", header: "ID tour guide", cell: (r) => <span className="break-all font-mono text-xs">{r.tourguide_id}</span> },

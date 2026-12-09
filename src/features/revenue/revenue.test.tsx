@@ -32,6 +32,7 @@ vi.mock("next/navigation", async () => {
 
 import { RevenuePage } from "./revenue-page";
 import { defaultRange, readFilters, validateFilters } from "./filters";
+import { REVENUE_ROW_LIMIT } from "./labels";
 import { revenueSchema } from "./schemas";
 
 // Shape of payment.Revenue as internal/payment/revenue.go marshals it (decimals are strings).
@@ -276,5 +277,39 @@ describe("RevenuePage", () => {
     });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(revenueCalls()).toHaveLength(3);
+  });
+
+  describe("global row limit", () => {
+    const manyTours = (n: number): typeof BACKEND_REVENUE.by_tour =>
+      Array.from({ length: n }, (_, i) => ({
+        tour_schedule_id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+        title: `Tour ${i}`, currency: "IDR", revenue: String(1000000 - i), commission: "1",
+      }));
+    const TRUNCATED = /Menampilkan 50 teratas/;
+    const NOT_CLAIMING = "Tidak ada baris untuk mata uang ini dalam 50 teratas; daftar dipotong oleh sistem.";
+
+    it("shows the notice in every section and a non-claiming empty text when the global limit is hit", async () => {
+      revenueResponse = ok({ ...BACKEND_REVENUE, by_tour: manyTours(REVENUE_ROW_LIMIT), by_tour_guide: [] });
+      mount();
+      const usd = await screen.findByRole("region", { name: "Pendapatan USD" });
+      const idr = screen.getByRole("region", { name: "Pendapatan IDR" });
+      for (const section of [usd, idr]) {
+        const tourTable = within(section).getByRole("table", { name: /^per tour \(/i });
+        expect(within(tourTable.parentElement?.parentElement as HTMLElement).getByText(TRUNCATED)).toBeTruthy();
+      }
+      expect(within(usd).getByText(NOT_CLAIMING)).toBeTruthy();
+      // by_tour_guide is below the limit: its own empty text stays normal
+      expect(within(usd).getAllByText("Belum ada data.")).toHaveLength(1);
+      expect(within(usd).getAllByText(TRUNCATED)).toHaveLength(1);
+    });
+
+    it("shows no notice and the normal empty text below the limit", async () => {
+      revenueResponse = ok({ ...BACKEND_REVENUE, by_tour: manyTours(REVENUE_ROW_LIMIT - 1), by_tour_guide: [] });
+      mount();
+      const usd = await screen.findByRole("region", { name: "Pendapatan USD" });
+      expect(screen.queryByText(TRUNCATED)).toBeNull();
+      expect(within(usd).queryByText(NOT_CLAIMING)).toBeNull();
+      expect(within(usd).getAllByText("Belum ada data.")).toHaveLength(2);
+    });
   });
 });
