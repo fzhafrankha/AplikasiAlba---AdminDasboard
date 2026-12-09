@@ -9,6 +9,17 @@ export const publicConfig = {
   // Lifetime of the alba_mfa cookie: matches the backend's 5-minute mfa_token.
   mfaCookieMaxAgeSeconds: 300,
   totpCodeLength: 6,
+  // Data fetching defaults (react-query). Backend 4xx never retries; 5xx/network retries this many times.
+  queryStaleTimeMs: 30000,
+  queryGcTimeMs: 300000,
+  queryMaxRetries: 1,
+  // Money display. Mirrors the backend rule (internal/payment/model.go zeroDecimalCurrencies).
+  moneyLocale: "id-ID",
+  moneyDefaultFractionDigits: 2,
+  moneyZeroDecimalCurrencies: ["IDR", "VND", "JPY", "KRW"],
+  moneySymbols: { IDR: "Rp" } as Readonly<Record<string, string>>,
+  // Decimal.js significant-digit ceiling for money arithmetic (default 20 would round big sums).
+  moneyDecimalPrecision: 60,
   cookieNames: {
     access: "alba_at",
     refresh: "alba_rt",
