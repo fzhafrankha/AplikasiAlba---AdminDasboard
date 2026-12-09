@@ -9,8 +9,11 @@
     "binding": "ASSETS"
   },
   "observability": { "enabled": true },
-  // Non-secret defaults. ALBA_BFF_SHARED_SECRET is a secret: `wrangler secret put ALBA_BFF_SHARED_SECRET`.
+  // ALBA_API_BASE_URL is a deliberate placeholder: getServerConfig() rejects any *.invalid host, so a
+  // deploy that forgot to set the real backend URL fails loudly instead of calling localhost.
+  // Local dev (next dev/start, preview) overrides it from .dev.vars. Set the real URL here before `npm run deploy`.
+  // ALBA_BFF_SHARED_SECRET is a secret: `wrangler secret put ALBA_BFF_SHARED_SECRET`.
   "vars": {
-    "ALBA_API_BASE_URL": "http://localhost:8080/api/v1"
+    "ALBA_API_BASE_URL": "https://CHANGE-ME.invalid/api/v1"
   }
 }

@@ -1,2 +1,9 @@
+# Overrides the placeholder ALBA_API_BASE_URL in wrangler.jsonc for local dev (next dev/start, preview).
 ALBA_API_BASE_URL=http://localhost:8080/api/v1
 ALBA_BFF_SHARED_SECRET=
+
+# Build-time public variables: inlined into the browser bundle by `next build`, so they must be set in the
+# shell environment of the build (changing them here or in wrangler.jsonc afterwards has no effect).
+# Required for a production build; without them the chat realtime and photo upload refuse to run.
+# NEXT_PUBLIC_ALBA_WS_URL=wss://api.example.com/api/v1/ws
+# NEXT_PUBLIC_ALBA_STORAGE_PUBLIC_URL=https://files.example.com
