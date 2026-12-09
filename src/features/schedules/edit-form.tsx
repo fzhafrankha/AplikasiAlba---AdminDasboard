@@ -32,7 +32,7 @@ export function EditScheduleForm({ schedule, onDone, onClose }: { schedule: Sche
   const [fieldError, setFieldError] = useState<string | null>(null);
   const action = useAction(
     (changes: Parameters<typeof updateSchedule>[1]) => updateSchedule(schedule.id, changes),
-    SCHEDULES_KEY,
+    [SCHEDULES_KEY],
     () => "Jadwal diperbarui.",
     (message) => {
       onDone(message);

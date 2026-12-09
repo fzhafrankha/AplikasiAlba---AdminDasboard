@@ -20,7 +20,7 @@ export function CommissionForm({ guide, onDone }: { guide: Guide; onDone: (messa
   const [fieldError, setFieldError] = useState<string | null>(null);
   const action = useAction(
     (rate: number | null) => setCommission(guide.id, rate),
-    GUIDES_KEY,
+    [GUIDES_KEY],
     (_result, rate) => (rate === null ? `Komisi ${guide.name} dikembalikan ke default platform.` : `Komisi ${guide.name} menjadi ${formatPercent(String(rate))}.`),
     onDone,
   );

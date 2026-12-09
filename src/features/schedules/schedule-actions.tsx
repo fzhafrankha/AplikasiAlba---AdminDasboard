@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -11,7 +12,9 @@ import { Feedback } from "../guides/feedback";
 import { useAction } from "../guides/use-action";
 import { CANCEL_REASON_MAX, CLOSED_STATUSES, LIST_PATH } from "./constants";
 import { EditScheduleForm } from "./edit-form";
-import { cancelSchedule, deleteSchedule, publishSchedule, SCHEDULES_KEY, SCHEDULES_LIST_KEY } from "./queries";
+import {
+  BOOKINGS_KEY, cancelSchedule, deleteSchedule, publishSchedule, REFUNDS_KEY, registeredKey, scheduleDetailKey, SCHEDULES_KEY, SCHEDULES_LIST_KEY,
+} from "./queries";
 import type { Schedule } from "./schemas";
 import { validateCancelReason } from "./validation";
 
@@ -21,15 +24,16 @@ type Panel = "edit" | "cancel" | "delete" | null;
 // through useAction/useSubmitOnce; the backend stays authoritative for the rules.
 export function ScheduleActions({ schedule, onDone }: { schedule: Schedule; onDone: (message: string) => void }): React.JSX.Element {
   const router = useRouter();
+  const client = useQueryClient();
   const [panel, setPanel] = useState<Panel>(null);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const closed = CLOSED_STATUSES.includes(schedule.status);
 
-  const publish = useAction(() => publishSchedule(schedule.id), SCHEDULES_KEY, () => "Jadwal dipublikasikan.", onDone);
+  const publish = useAction(() => publishSchedule(schedule.id), [SCHEDULES_KEY], () => "Jadwal dipublikasikan.", onDone);
   const cancel = useAction(
     (text: string) => cancelSchedule(schedule.id, text),
-    SCHEDULES_KEY,
+    [SCHEDULES_KEY, BOOKINGS_KEY, REFUNDS_KEY],
     () => "Jadwal dibatalkan. Booking aktif dibatalkan dan direfund 100%.",
     (message) => {
       setPanel(null);
@@ -37,8 +41,17 @@ export function ScheduleActions({ schedule, onDone }: { schedule: Schedule; onDo
       onDone(message);
     },
   );
-  // Only the list is refreshed: refetching the deleted schedule's own detail would 404.
-  const remove = useAction(() => deleteSchedule(schedule.id), SCHEDULES_LIST_KEY, () => "Jadwal dihapus.", () => router.replace(LIST_PATH));
+  // Only the list is refreshed; the deleted schedule's own queries are dropped (refetching them would 404, keeping them would serve stale data).
+  const remove = useAction(
+    () => deleteSchedule(schedule.id),
+    [SCHEDULES_LIST_KEY],
+    () => "Jadwal dihapus.",
+    () => {
+      client.removeQueries({ queryKey: scheduleDetailKey(schedule.id) });
+      client.removeQueries({ queryKey: registeredKey(schedule.id) });
+      router.replace(LIST_PATH);
+    },
+  );
 
   function askCancel(): void {
     const problem = validateCancelReason(reason);

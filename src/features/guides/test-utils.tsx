@@ -43,8 +43,11 @@ export function bodyOf(key: string): unknown {
   return JSON.parse(String(call?.[1]?.body));
 }
 
-export function renderWithClient(ui: ReactElement): ReturnType<typeof render> {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+export function makeTestClient(): QueryClient {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+}
+
+export function renderWithClient(ui: ReactElement, client: QueryClient = makeTestClient()): ReturnType<typeof render> {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 

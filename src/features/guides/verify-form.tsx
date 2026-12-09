@@ -9,7 +9,7 @@ import { ConfirmBox } from "./confirm-box";
 import { NOTE_MAX_LENGTH } from "./constants";
 import { Feedback } from "./feedback";
 import { formatWhen } from "./labels";
-import { GUIDES_KEY, verifyGuide } from "./queries";
+import { GUIDES_KEY, OVERVIEW_KEY, verifyGuide } from "./queries";
 import type { Guide } from "./schemas";
 import { useAction } from "./use-action";
 import { validateVerification } from "./validation";
@@ -35,7 +35,7 @@ export function VerifyForm({ guide, onDone }: { guide: Guide; onDone: (message: 
   const [confirming, setConfirming] = useState<Decision | null>(null);
   const action = useAction(
     (status: Decision, text: string) => verifyGuide(guide.id, { verification_status: status, note: text }),
-    GUIDES_KEY,
+    [GUIDES_KEY, OVERVIEW_KEY],
     (result, status) =>
       status === "verified"
         ? `${guide.name} berhasil diverifikasi${result.verified_at ? ` (${formatWhen(result.verified_at)})` : ""}.`

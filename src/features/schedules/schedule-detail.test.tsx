@@ -14,7 +14,7 @@ vi.mock("@/lib/permissions", async (importActual) => ({
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace, push: vi.fn() }) }));
 
-import { bodyOf, callsTo, fail, holdWrites, ok, renderWithClient, routeFetch } from "../guides/test-utils";
+import { bodyOf, callsTo, fail, holdWrites, makeTestClient, ok, renderWithClient, routeFetch } from "../guides/test-utils";
 import { ScheduleDetailPage } from "./schedule-detail";
 import { REGISTERED, SCHED_CANCELLED, SCHED_CANCELLED_ID, SCHED_DRAFT, SCHED_DRAFT_ID, SCHED_PUB, SCHED_PUB_ID } from "./test-fixtures";
 
@@ -26,6 +26,7 @@ const url = (id: string, suffix = ""): string => `/api/bff/tour-schedules/${id}$
 let current: Record<string, unknown>;
 let registered: () => Response;
 let writeResponse: (() => Response) | null;
+let client = makeTestClient();
 
 function mount(id: string): void {
   routeFetch((key) => {
@@ -36,7 +37,11 @@ function mount(id: string): void {
     }
     return undefined;
   });
-  renderWithClient(<ScheduleDetailPage id={id} />);
+  client = makeTestClient();
+  client.setQueryData(["admin", "bookings"], { rows: 1 });
+  client.setQueryData(["admin", "refunds"], { rows: 1 });
+  client.setQueryData(["admin", "payments"], { untouched: true });
+  renderWithClient(<ScheduleDetailPage id={id} />, client);
 }
 
 beforeEach(() => {
@@ -169,6 +174,28 @@ describe("cancel", () => {
     expect(bodyOf(`POST ${url(SCHED_PUB_ID, "/cancel")}`)).toEqual({ reason: "Cuaca buruk" });
   });
 
+  it("a successful cancel invalidates bookings and refunds (and not unrelated areas)", async () => {
+    mount(SCHED_PUB_ID);
+    const dialog = await openCancel();
+    await userEvent.type(within(dialog).getByLabelText(/Alasan pembatalan/), "Cuaca buruk");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ya, batalkan jadwal" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("dibatalkan"));
+    expect(client.getQueryState(["admin", "bookings"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["admin", "refunds"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["admin", "payments"])?.isInvalidated).toBe(false);
+  });
+
+  it("a failed cancel invalidates nothing", async () => {
+    writeResponse = () => fail(422, "SCHEDULE_CLOSED");
+    mount(SCHED_PUB_ID);
+    const dialog = await openCancel();
+    await userEvent.type(within(dialog).getByLabelText(/Alasan pembatalan/), "Cuaca buruk");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ya, batalkan jadwal" }));
+    await waitFor(() => expect(screen.getAllByRole("alert").length).toBeGreaterThan(0));
+    expect(client.getQueryState(["admin", "bookings"])?.isInvalidated).toBe(false);
+    expect(client.getQueryState(["admin", "refunds"])?.isInvalidated).toBe(false);
+  });
+
   it("Batal closes the dialog without a request; a 429 is shown and not retried", async () => {
     mount(SCHED_PUB_ID);
     let dialog = await openCancel();
@@ -194,6 +221,26 @@ describe("delete", () => {
     release();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/schedules"));
     expect(callsTo("DELETE")).toEqual([`DELETE ${url(SCHED_DRAFT_ID)}`]);
+  });
+
+  it("a successful delete drops the schedule's detail and travellers queries from the cache", async () => {
+    current = SCHED_DRAFT;
+    mount(SCHED_DRAFT_ID);
+    await userEvent.click(await screen.findByRole("button", { name: "Hapus jadwal" }));
+    expect(client.getQueryState(["admin", "schedules", "detail", SCHED_DRAFT_ID])).toBeDefined();
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Ya, hapus jadwal" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/schedules"));
+    expect(client.getQueryState(["admin", "schedules", "detail", SCHED_DRAFT_ID])).toBeUndefined();
+    expect(client.getQueryState(["admin", "schedules", "registered", SCHED_DRAFT_ID])).toBeUndefined();
+  });
+
+  it("a refused delete keeps the cached detail", async () => {
+    writeResponse = () => fail(422, "SCHEDULE_HAS_ACTIVE_BOOKINGS");
+    mount(SCHED_PUB_ID);
+    await userEvent.click(await screen.findByRole("button", { name: "Hapus jadwal" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Ya, hapus jadwal" }));
+    await screen.findAllByRole("alert");
+    expect(client.getQueryState(["admin", "schedules", "detail", SCHED_PUB_ID])).toBeDefined();
   });
 
   it("maps SCHEDULE_HAS_ACTIVE_BOOKINGS and stays on the page", async () => {

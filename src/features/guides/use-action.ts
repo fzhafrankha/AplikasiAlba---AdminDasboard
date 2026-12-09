@@ -14,10 +14,10 @@ export type Action<A extends unknown[]> = {
 };
 
 // One mutation = one request: guarded by useSubmitOnce, never retried, backend reason via
-// errorMessage, the area's queries refreshed after success, then onDone(message) for the page notice.
+// errorMessage, the given query keys invalidated after success, then onDone(message) for the page notice.
 export function useAction<A extends unknown[], R>(
   fn: (...a: A) => Promise<R>,
-  queryKey: readonly unknown[],
+  queryKeys: readonly (readonly unknown[])[],
   done: (result: R, ...a: A) => string,
   onDone: (message: string) => void,
 ): Action<A> {
@@ -32,7 +32,7 @@ export function useAction<A extends unknown[], R>(
       setError(errorMessage(err));
       return false;
     }
-    await client.invalidateQueries({ queryKey });
+    await Promise.all(queryKeys.map((queryKey) => client.invalidateQueries({ queryKey })));
     onDone(done(result, ...a));
     return true;
   });

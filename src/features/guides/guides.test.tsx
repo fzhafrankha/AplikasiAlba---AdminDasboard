@@ -18,7 +18,7 @@ import { GuidesPage } from "./guides-page";
 import {
   GUIDE_A, GUIDE_A_ID, GUIDE_B, GUIDE_B_ID, GUIDE_C, guideDetail, SECRET_TEXTS,
 } from "./test-fixtures";
-import { bodyOf, callsTo, fail, fetchMock, holdWrites, ok, renderWithClient, routeFetch } from "./test-utils";
+import { bodyOf, callsTo, fail, fetchMock, holdWrites, makeTestClient, ok, renderWithClient, routeFetch } from "./test-utils";
 
 const OPS: Permission[] = ["guides.read", "guides.verify"];
 const FINANCE: Permission[] = ["guides.read", "guides.commission"];
@@ -30,6 +30,7 @@ const detailUrl = (id: string): string => `${LIST}/${id}`;
 let rows: unknown[];
 let listResponse: (() => Response) | null;
 let patchResponse: (() => Response) | null;
+let client = makeTestClient();
 
 function mount(): void {
   routeFetch((key) => {
@@ -46,7 +47,10 @@ function mount(): void {
     }
     return undefined;
   });
-  renderWithClient(<GuidesPage />);
+  client = makeTestClient();
+  client.setQueryData(["admin", "overview"], { queues: 1 });
+  client.setQueryData(["admin", "payments"], { untouched: true });
+  renderWithClient(<GuidesPage />, client);
 }
 
 async function openDetail(name: string): Promise<void> {
@@ -159,6 +163,26 @@ describe("verify", () => {
     expect(callsTo("PATCH")).toEqual([`PATCH ${detailUrl(GUIDE_A_ID)}/verify`]);
     expect(bodyOf(`PATCH ${detailUrl(GUIDE_A_ID)}/verify`)).toEqual({ verification_status: "verified", note: "" });
     for (const secret of SECRET_TEXTS) expect(document.body.textContent).not.toContain(secret);
+  });
+
+  it("a successful verify also invalidates the overview (queue count) and nothing unrelated", async () => {
+    mount();
+    await openDetail("Alex Tanaka");
+    await userEvent.click(await screen.findByRole("button", { name: "Verifikasi" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Ya, verifikasi" }));
+    await screen.findByRole("status");
+    expect(client.getQueryState(["admin", "overview"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["admin", "payments"])?.isInvalidated).toBe(false);
+  });
+
+  it("a failed verify invalidates nothing", async () => {
+    patchResponse = () => fail(422, "VERIFICATION_NOT_SUBMITTED");
+    mount();
+    await openDetail("Alex Tanaka");
+    await userEvent.click(await screen.findByRole("button", { name: "Verifikasi" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Ya, verifikasi" }));
+    await screen.findByRole("alert");
+    expect(client.getQueryState(["admin", "overview"])?.isInvalidated).toBe(false);
   });
 
   it("rejecting without a note is refused before any request; whitespace counts as empty", async () => {

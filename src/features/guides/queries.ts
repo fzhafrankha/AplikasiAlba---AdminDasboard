@@ -8,6 +8,8 @@ import {
 } from "./schemas";
 
 export const GUIDES_KEY = ["admin", "guides"] as const;
+// Owned by the overview area (queue counts); a verify changes the pending-KYC count shown there.
+export const OVERVIEW_KEY = ["admin", "overview"] as const;
 
 const guidePath = (id: string): string => `admin/tourguides/${encodeURIComponent(id)}`;
 

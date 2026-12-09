@@ -7,6 +7,11 @@ import { deletedSchema, type Registered, registeredSchema, type Schedule, schedu
 
 export const SCHEDULES_KEY = ["admin", "schedules"] as const;
 export const SCHEDULES_LIST_KEY = [...SCHEDULES_KEY, "list"] as const;
+export const scheduleDetailKey = (id: string): readonly unknown[] => [...SCHEDULES_KEY, "detail", id];
+export const registeredKey = (id: string): readonly unknown[] => [...SCHEDULES_KEY, "registered", id];
+// Owned by the bookings and refunds areas: cancelling a schedule cancels its bookings and creates refunds.
+export const BOOKINGS_KEY = ["admin", "bookings"] as const;
+export const REFUNDS_KEY = ["admin", "refunds"] as const;
 
 const path = (id: string, suffix = ""): string => `tour-schedules/${encodeURIComponent(id)}${suffix}`;
 
@@ -27,11 +32,11 @@ export function useSchedules(filters: ScheduleFilters, page: number): UseQueryRe
 
 // Non-admin endpoints that admins may use (BFF allowlist: tour-schedules/*).
 export function useSchedule(id: string): UseQueryResult<Schedule> {
-  return useQuery({ queryKey: [...SCHEDULES_KEY, "detail", id], queryFn: () => apiGet(path(id), scheduleSchema) });
+  return useQuery({ queryKey: scheduleDetailKey(id), queryFn: () => apiGet(path(id), scheduleSchema) });
 }
 
 export function useRegistered(id: string): UseQueryResult<Registered> {
-  return useQuery({ queryKey: [...SCHEDULES_KEY, "registered", id], queryFn: () => apiGet(path(id, "/registered-travellers"), registeredSchema) });
+  return useQuery({ queryKey: registeredKey(id), queryFn: () => apiGet(path(id, "/registered-travellers"), registeredSchema) });
 }
 
 // Only the fields tourguide.ScheduleRequest accepts that the edit form exposes.
