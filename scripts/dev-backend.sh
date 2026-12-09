@@ -5,7 +5,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SEED="$ROOT/.seed"
+SEED="${ALBA_SEED_DIR:-$ROOT/.seed}"
 BACKEND_DIR="${ALBA_BACKEND_DIR:-$ROOT/../AplikasiAlba-Backend}"
 MYSQL_BIN="${MYSQL_BIN:-$(brew --prefix mysql-client@8.4 2>/dev/null)/bin/mysql}"
 MYSQL_ADMIN=(-h127.0.0.1 -P3306 -uroot ${MYSQL_ROOT_PASSWORD:+-p"$MYSQL_ROOT_PASSWORD"})
@@ -14,7 +14,22 @@ API_URL=http://localhost:8080
 
 mkdir -p "$SEED"
 
-alive() { [[ -f "$1" ]] && kill -0 "$(cat "$1")" 2>/dev/null; }
+# True only if the pidfile's pid is running AND its command line is ours (a pid reused by an unrelated
+# process after a reboot/crash is stale: drop the pidfile, never signal it).
+alive() {
+  local f="$1" pid want cmd
+  [[ -f "$f" ]] || return 1
+  case "$(basename "$f" .pid)" in
+    backend) want="$SEED/api" ;;
+    seaweed) want="weed server -dir=$SEED/s3" ;;
+    *) return 1 ;;
+  esac
+  pid="$(cat "$f")"
+  cmd="$(ps -p "$pid" -o command= 2>/dev/null || true)"
+  [[ "$cmd" == "$want"* ]] && return 0
+  rm -f "$f"
+  return 1
+}
 port_open() { nc -z 127.0.0.1 "$1" 2>/dev/null; }
 rand() { openssl rand -base64 "$1" | tr -d '\n'; }
 
