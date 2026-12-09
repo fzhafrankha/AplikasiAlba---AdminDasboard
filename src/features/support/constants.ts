@@ -27,5 +27,4 @@ export const UNANSWERED_PARAM = "unanswered";
 export const PAGE_PARAM = "page";
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const DISPLAY_TIME_ZONE = "Asia/Jakarta";
 export const DISPLAY_LOCALE = "id-ID";
