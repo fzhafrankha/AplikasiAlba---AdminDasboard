@@ -17,7 +17,7 @@ let searchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({ useSearchParams: () => searchParams }));
 
 import { PayoutsPage } from "./payouts-page";
-import { availableBalanceSchema, payoutSchema } from "./schemas";
+import { availableBalanceSchema, availableBalancesSchema, payoutSchema } from "./schemas";
 
 const GUIDE_1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const GUIDE_2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -126,6 +126,12 @@ describe("schemas", () => {
     expect(payoutSchema.safeParse(PAYOUT_PAID).success).toBe(true);
     expect(payoutSchema.safeParse(PAYOUT_PENDING).success).toBe(true);
   });
+  it("treat a null (Go nil slice) or missing available list as empty", () => {
+    expect(availableBalancesSchema.parse(null)).toEqual([]);
+    expect(availableBalancesSchema.parse(undefined)).toEqual([]);
+    expect(availableBalancesSchema.parse([BALANCE_IDR])).toHaveLength(1);
+    expect(availableBalancesSchema.safeParse("x").success).toBe(false);
+  });
   it("reject a payout with a missing field", () => {
     const { amount: _amount, ...rest } = PAYOUT_PENDING;
     void _amount;
@@ -152,6 +158,21 @@ describe("available balances", () => {
     balances = [];
     mount();
     expect(await screen.findByText("Tidak ada saldo yang tersedia.")).toBeTruthy();
+  });
+
+  it("shows the empty state when the backend answers data:null (no balance left)", async () => {
+    fetchMock.mockImplementation((input, init) => {
+      const path = String(input);
+      const method = init?.method ?? "GET";
+      calls.push({ method, path, body: undefined });
+      if (path === "/api/bff/admin/payouts/available") return Promise.resolve(Response.json({ success: true, data: null }));
+      return Promise.resolve(
+        Response.json({ success: true, data: payouts, meta: { page: 1, per_page: 20, total: payouts.length } }),
+      );
+    });
+    mount();
+    expect(await screen.findByText("Tidak ada saldo yang tersedia.")).toBeTruthy();
+    expect(screen.queryByText(/tidak sesuai format/)).toBeNull();
   });
 
   it("falls back to a short id when the guide has no name", async () => {

@@ -30,6 +30,11 @@ export const availableBalanceSchema = z.object({
   earnings_count: z.number(),
 });
 export type AvailableBalance = z.infer<typeof availableBalanceSchema>;
+// The backend scans into a nil Go slice (gorm Scan leaves it untouched on zero rows), so "no balance" arrives as `data: null`.
+export const availableBalancesSchema = z
+  .array(availableBalanceSchema)
+  .nullish()
+  .transform((rows) => rows ?? []);
 
 export const cancelledSchema = z.object({ cancelled: z.boolean() });
 

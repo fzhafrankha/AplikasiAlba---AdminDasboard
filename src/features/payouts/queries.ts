@@ -1,11 +1,9 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { z } from "zod";
-
 import { apiGet, apiList, apiSend, type ListResult } from "@/lib/api-client";
 
 import {
   type AvailableBalance,
-  availableBalanceSchema,
+  availableBalancesSchema,
   cancelledSchema,
   type Payout,
   payoutSchema,
@@ -29,7 +27,7 @@ export function usePayouts(
 export function useAvailableBalances(): UseQueryResult<AvailableBalance[]> {
   return useQuery({
     queryKey: [...PAYOUTS_KEY, "available"],
-    queryFn: () => apiGet("admin/payouts/available", z.array(availableBalanceSchema)),
+    queryFn: () => apiGet("admin/payouts/available", availableBalancesSchema),
   });
 }
 
