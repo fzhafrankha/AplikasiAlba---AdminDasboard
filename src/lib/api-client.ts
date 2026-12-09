@@ -61,6 +61,8 @@ export async function apiGet<T>(path: string, schema: z.ZodType<T>): Promise<T> 
   return validate(schema, data);
 }
 
+// A Go nil slice marshals as `data: null`: null/undefined data is an empty list. Anything else
+// that is not an array of `schema`, or a missing/invalid meta, is still BAD_RESPONSE_SHAPE.
 export async function apiList<T>(
   path: string,
   schema: z.ZodType<T>,
@@ -68,7 +70,7 @@ export async function apiList<T>(
 ): Promise<ListResult<T>> {
   const perPage = clampPerPage(query?.per_page);
   const { data, meta } = await readBody(await request(bffUrl(path, { ...query, per_page: perPage })));
-  return { items: validate(z.array(schema), data), meta: validate(metaSchema, meta) };
+  return { items: validate(z.array(schema), data ?? []), meta: validate(metaSchema, meta) };
 }
 
 export async function apiSend<T>(

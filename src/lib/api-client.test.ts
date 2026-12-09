@@ -96,6 +96,25 @@ describe("apiList", () => {
     expect((err as ApiError).code).toBe("BAD_RESPONSE_SHAPE");
   });
 
+  it("treats null or missing data (Go nil slice) as an empty list when meta is valid", async () => {
+    fetchMock.mockResolvedValue(Response.json({ success: true, data: null, meta: { ...META, total: 0 } }));
+    await expect(apiList("admin/payments", itemSchema)).resolves.toEqual({ items: [], meta: { ...META, total: 0 } });
+    fetchMock.mockResolvedValue(Response.json({ success: true, meta: { ...META, total: 0 } }));
+    await expect(apiList("admin/payments", itemSchema)).resolves.toEqual({ items: [], meta: { ...META, total: 0 } });
+  });
+
+  it("still rejects non-array data and null data without meta as BAD_RESPONSE_SHAPE", async () => {
+    for (const body of [
+      { success: true, data: { id: "p1" }, meta: META },
+      { success: true, data: "x", meta: META },
+      { success: true, data: null },
+    ]) {
+      fetchMock.mockResolvedValue(Response.json(body));
+      const err = await apiList("admin/payments", itemSchema).catch((e: unknown) => e);
+      expect((err as ApiError).code).toBe("BAD_RESPONSE_SHAPE");
+    }
+  });
+
   it("rejects items that fail the schema", async () => {
     fetchMock.mockResolvedValue(Response.json({ success: true, data: [{ id: 1 }], meta: META }));
     const err = await apiList("admin/payments", itemSchema).catch((e: unknown) => e);
