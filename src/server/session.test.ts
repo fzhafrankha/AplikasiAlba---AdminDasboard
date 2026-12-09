@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { clearSession, readAccessToken, readRefreshToken, setTokens } from "./session";
+import {
+  clearMfaToken,
+  clearSession,
+  readAccessToken,
+  readMfaToken,
+  readRefreshToken,
+  setMfaToken,
+  setTokens,
+} from "./session";
 
 const AT_EXP = "2026-12-09T10:15:00Z";
 const RT_EXP = "2026-12-16T10:00:00Z";
@@ -100,5 +108,37 @@ describe("read tokens", () => {
     const empty = new Request("http://localhost/x", { headers: { cookie: "alba_at=; xalba_rt=1" } });
     expect(readAccessToken(empty)).toBeNull();
     expect(readRefreshToken(empty)).toBeNull();
+  });
+});
+
+describe("mfa cookie", () => {
+  it("setMfaToken writes an HttpOnly Strict cookie scoped to /api/auth, Max-Age 300", () => {
+    const res = new Response(null);
+    setMfaToken(res, "mfa.jwt");
+    const [line] = res.headers.getSetCookie();
+    expect(line).toContain("alba_mfa=mfa.jwt");
+    expect(line).toContain("Path=/api/auth");
+    expect(line).toContain("Max-Age=300");
+    expect(line).toContain("HttpOnly");
+    expect(line).toContain("SameSite=Strict");
+    expect(line).toContain("Secure");
+  });
+
+  it("setMfaToken and clearMfaToken use the same Path/attributes as clearSession's alba_mfa", () => {
+    const set = new Response(null);
+    setMfaToken(set, "t");
+    const cleared = new Response(null);
+    clearMfaToken(cleared);
+    const session = new Response(null);
+    clearSession(session);
+    const attrs = (line: string): string[] => line.split("; ").slice(1).filter((a) => !a.startsWith("Max-Age"));
+    const fromSession = session.headers.getSetCookie().find((c) => c.startsWith("alba_mfa="));
+    expect(attrs(set.headers.getSetCookie()[0])).toEqual(attrs(fromSession ?? ""));
+    expect(cleared.headers.getSetCookie()[0]).toBe(fromSession);
+  });
+
+  it("readMfaToken reads the cookie", () => {
+    expect(readMfaToken(new Request("http://x", { headers: { cookie: "a=b; alba_mfa=tok" } }))).toBe("tok");
+    expect(readMfaToken(new Request("http://x"))).toBeNull();
   });
 });

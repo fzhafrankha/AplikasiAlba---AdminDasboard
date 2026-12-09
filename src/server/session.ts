@@ -59,13 +59,34 @@ export function setTokens(res: Response, t: TokenPair, req?: Request): void {
   );
 }
 
+// mfa_token never reaches browser JS: it lives only in this short, /api/auth-scoped cookie.
+export function setMfaToken(res: Response, mfaToken: string, req?: Request): void {
+  res.headers.append(
+    "Set-Cookie",
+    serialize(mfa, mfaToken, {
+      path: AUTH_PATH,
+      httpOnly: true,
+      maxAge: publicConfig.mfaCookieMaxAgeSeconds,
+      secure: isSecure(req),
+    }),
+  );
+}
+
+function clearMfaCookie(res: Response, secure: boolean): void {
+  res.headers.append("Set-Cookie", serialize(mfa, "", { path: AUTH_PATH, httpOnly: true, maxAge: 0, secure }));
+}
+
+export function clearMfaToken(res: Response, req?: Request): void {
+  clearMfaCookie(res, isSecure(req));
+}
+
 export function clearSession(res: Response, req?: Request): void {
   const secure = isSecure(req);
   const base = { maxAge: 0, secure };
   res.headers.append("Set-Cookie", serialize(access, "", { ...base, path: "/", httpOnly: true }));
   res.headers.append("Set-Cookie", serialize(refresh, "", { ...base, path: AUTH_PATH, httpOnly: true }));
   res.headers.append("Set-Cookie", serialize(exp, "", { ...base, path: "/", httpOnly: false }));
-  res.headers.append("Set-Cookie", serialize(mfa, "", { ...base, path: AUTH_PATH, httpOnly: true }));
+  clearMfaCookie(res, secure);
 }
 
 function readCookie(req: Request, name: string): string | null {
@@ -81,6 +102,10 @@ function readCookie(req: Request, name: string): string | null {
 
 export function readAccessToken(req: Request): string | null {
   return readCookie(req, access);
+}
+
+export function readMfaToken(req: Request): string | null {
+  return readCookie(req, mfa);
 }
 
 export function readRefreshToken(req: Request): string | null {
