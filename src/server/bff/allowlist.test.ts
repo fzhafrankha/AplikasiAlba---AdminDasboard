@@ -39,6 +39,8 @@ describe("isAllowed", () => {
   it.each([
     ["GET", "countries"],
     ["GET", "countries/abc"],
+    // normalizePath decodes once, so this IS the path "countries/x" (the backend receives the same path)
+    ["GET", "countries%2Fx"],
     ["GET", "destinations"],
     ["GET", "destinations/abc"],
     ["GET", "destinations/abc/tourist-places"],
