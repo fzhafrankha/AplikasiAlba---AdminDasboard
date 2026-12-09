@@ -10,7 +10,7 @@ import { makeQueryClient } from "@/lib/query";
 let searchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({ useSearchParams: () => searchParams }));
 
-import { BODY_MAX_LENGTH, TITLE_MAX_LENGTH } from "./constants";
+import { AMBIGUOUS_SEND_MESSAGE, BODY_MAX_LENGTH, TITLE_MAX_LENGTH } from "./constants";
 import { BroadcastsPage } from "./broadcasts-page";
 
 const UUID = "6f1c0a52-3b0e-4f7e-9d0a-1b2c3d4e5f60";
@@ -41,6 +41,7 @@ let previewResponse: (() => Response | Promise<Response>) | null;
 let createResponse: (() => Response | Promise<Response>) | null;
 let listResponse: (() => Response) | null;
 let previewCount: number;
+let listTotal: number | null;
 const fetchMock = vi.fn<typeof fetch>();
 
 function failure(status: number, code: string): Response {
@@ -55,6 +56,7 @@ beforeEach(() => {
   createResponse = null;
   listResponse = null;
   previewCount = 3;
+  listTotal = null;
   fetchMock.mockReset();
   fetchMock.mockImplementation((input, init) => {
     const path = String(input);
@@ -69,7 +71,7 @@ beforeEach(() => {
     }
     if (method === "GET" && path.startsWith("/api/bff/admin/broadcasts")) {
       return Promise.resolve(
-        listResponse?.() ?? Response.json({ success: true, data: listRows, meta: { page: 1, per_page: 20, total: listRows.length } }),
+        listResponse?.() ?? Response.json({ success: true, data: listRows, meta: { page: 1, per_page: 20, total: listTotal ?? listRows.length } }),
       );
     }
     return Promise.resolve(failure(404, "NOT_FOUND"));
@@ -469,5 +471,127 @@ describe("broadcast progress polling", () => {
 
   it("pollIntervalMs is not faster than 30 s", () => {
     expect(publicConfig.pollIntervalMs).toBeGreaterThanOrEqual(30000);
+  });
+});
+
+describe("confirm dialog: keyboard, focus and content", () => {
+  async function openDialog(user: ReturnType<typeof userEvent.setup>, title = "Libur nasional", body = "Layanan tetap buka"): Promise<HTMLElement> {
+    await fillText(user, title, body);
+    await previewTraveller(user);
+    await user.click(kirim());
+    return screen.findByRole("alertdialog");
+  }
+
+  it("moves focus to Batal on open and is not declared modal", async () => {
+    mount();
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Batal" })));
+    expect(dialog.getAttribute("aria-modal")).toBeNull();
+  });
+
+  it("Escape closes the dialog without sending and returns focus to Kirim", async () => {
+    mount();
+    const user = userEvent.setup();
+    await openDialog(user);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(document.activeElement).toBe(kirim());
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("Batal also returns focus to Kirim", async () => {
+    mount();
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole("button", { name: "Batal" }));
+    expect(document.activeElement).toBe(kirim());
+  });
+
+  it("Enter pressed twice on 'Ya, kirim' sends exactly one POST", async () => {
+    createResponse = () =>
+      new Promise<Response>((resolve) => setTimeout(() => resolve(Response.json({ success: true, data: backendBroadcast() }, { status: 202 })), 100));
+    mount();
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    within(dialog).getByRole("button", { name: "Ya, kirim" }).focus();
+    await user.keyboard("{Enter}{Enter}");
+    await screen.findByText(/Broadcast masuk antrean/);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("shows the message body as plain text next to the title", async () => {
+    mount();
+    const user = userEvent.setup();
+    await fillText(user, "Judul <b>x</b>", "Baris 1 <script>1</script>");
+    await previewTraveller(user);
+    await user.click(kirim());
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Judul <b>x</b>")).toBeTruthy();
+    expect(within(dialog).getByText("Baris 1 <script>1</script>")).toBeTruthy();
+    expect(dialog.querySelector("b, script")).toBeNull();
+  });
+});
+
+describe("ambiguous send failures (no idempotency key on the backend)", () => {
+  async function sendAndFail(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await fillText(user);
+    await previewTraveller(user);
+    await user.click(kirim());
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Ya, kirim" }));
+  }
+
+  it.each([
+    ["a 502", () => failure(502, "BAD_GATEWAY")],
+    ["a 503", () => failure(503, "BACKEND_UNAVAILABLE")],
+    ["a network error", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("%s drops the preview, closes the dialog, refetches the list, warns and never resends", async (_name, makeResponse) => {
+    createResponse = makeResponse;
+    mount();
+    const user = userEvent.setup();
+    await screen.findByRole("table", { name: "Daftar broadcast" });
+    const listBefore = listGets().length;
+    await sendAndFail(user);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(AMBIGUOUS_SEND_MESSAGE);
+    expect(alert.textContent).toMatch(/tidak dapat dihubungi/i); // plus the mapped error
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByText("Penerima: 3")).toBeNull();
+    expect(kirim()).toHaveProperty("disabled", true);
+    await waitFor(() => expect(listGets().length).toBeGreaterThan(listBefore));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("a 422 keeps the preview so the admin can fix and retry", async () => {
+    createResponse = () => failure(422, "NO_RECIPIENTS");
+    mount();
+    const user = userEvent.setup();
+    await sendAndFail(user);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).not.toContain(AMBIGUOUS_SEND_MESSAGE);
+    expect(screen.getByText("Penerima: 3")).toBeTruthy();
+    expect(kirim()).toHaveProperty("disabled", false);
+  });
+});
+
+describe("after a successful send", () => {
+  it("resets the status filter and the page so the new row shows and polling starts", async () => {
+    searchParams = new URLSearchParams("status=sent");
+    listTotal = 45;
+    mount();
+    await screen.findByRole("table", { name: "Daftar broadcast" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Berikutnya" }));
+    await waitFor(() => expect(listGets().at(-1)?.path).toBe("/api/bff/admin/broadcasts?status=sent&page=2&per_page=20"));
+
+    await fillText(user);
+    await previewTraveller(user);
+    await user.click(kirim());
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Ya, kirim" }));
+    await screen.findByText(/Broadcast masuk antrean/);
+    await waitFor(() => expect(listGets().at(-1)?.path).toBe("/api/bff/admin/broadcasts?page=1&per_page=20"));
+    expect((screen.getByLabelText("Status") as HTMLSelectElement).value).toBe("");
   });
 });

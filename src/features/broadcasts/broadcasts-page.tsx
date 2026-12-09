@@ -19,7 +19,12 @@ export function BroadcastsPage(): React.JSX.Element {
       <p className="text-sm text-muted-foreground">
         Pengumuman dikirim sebagai notifikasi dan push ke pengguna aktif. Batas 10 broadcast per jam per admin. Penerima dihitung ulang saat dikirim, jadi jumlah akhir bisa berbeda dari hasil hitung.
       </p>
-      <BroadcastForm />
+      <BroadcastForm
+        onSent={() => {
+          setStatus("");
+          setPage(FIRST_PAGE);
+        }}
+      />
       <BroadcastList
         status={status}
         page={page}

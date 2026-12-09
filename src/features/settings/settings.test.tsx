@@ -19,6 +19,7 @@ import {
   HOLD_HOURS_MAX,
   HOLD_HOURS_MIN,
 } from "./constants";
+import { SETTINGS_KEY } from "./queries";
 import { SettingsPage } from "./settings-page";
 
 // GET /admin/settings = map key -> raw JSON value (settings.Service.All). Seed values: migrations/000001_core.up.sql.
@@ -276,7 +277,7 @@ describe("settings: validation happens before any request", () => {
 });
 
 describe("settings: saving", () => {
-  it("saves hold hours 12 with body {hours:12} and shows the value the server returned", async () => {
+  it("saves hold hours 12 with body {hours:12} and keeps the saved value in the form", async () => {
     mount();
     await loaded();
     const user = userEvent.setup();
@@ -287,6 +288,31 @@ describe("settings: saving", () => {
     expect(await screen.findByText("Lama penahanan booking tersimpan.")).toBeTruthy();
     expect(puts()).toEqual([{ method: "PUT", path: "/api/bff/admin/settings/booking-hold-hours", body: { hours: 12 } }]);
     expect(screen.getByLabelText("Lama penahanan booking (jam)")).toHaveProperty("value", "12");
+  });
+
+  it("replaces the cache from the server's all-settings answer, not from what was typed", async () => {
+    // The server answers with different values than the request (another admin changed commission, hold is normalised to 13).
+    const answer = { ...seedSettings(), commission_rate_default: 15, booking_hold_hours: 13 };
+    putResponse = () => Response.json({ success: true, data: answer });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    mount(client);
+    await loaded();
+    const user = userEvent.setup();
+    const field = screen.getByLabelText("Lama penahanan booking (jam)");
+    await user.clear(field);
+    await user.type(field, "12");
+    await user.click(screen.getByRole("button", { name: "Simpan lama penahanan" }));
+    await screen.findByText("Lama penahanan booking tersimpan.");
+    expect(client.getQueryData(SETTINGS_KEY)).toMatchObject({ commission_rate_default: "15", booking_hold_hours: 13 });
+
+    // A fresh mount reads that cache (staleTime Infinity: no new GET) and shows the server's values.
+    cleanup();
+    const getsBefore = calls.filter((c) => c.method === "GET").length;
+    mount(client);
+    await loaded();
+    expect(screen.getByLabelText("Lama penahanan booking (jam)")).toHaveProperty("value", "13");
+    expect(screen.getByLabelText("Komisi default (%)")).toHaveProperty("value", "15");
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(getsBefore);
   });
 
   it("sends the exact bodies for commission, refund policy (sorted descending) and currencies", async () => {

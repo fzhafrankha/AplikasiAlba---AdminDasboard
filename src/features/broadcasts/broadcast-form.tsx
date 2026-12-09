@@ -1,16 +1,17 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { useSubmitOnce } from "@/lib/use-submit-once";
 
 import { type Audience, type AudienceDraft, type AudienceKind, buildAudience, EMPTY_AUDIENCE, ID_FIELD_LABELS } from "./audience";
-import { AUDIENCE_ROLES, BODY_MAX_LENGTH, TITLE_MAX_LENGTH } from "./constants";
+import { AMBIGUOUS_SEND_MESSAGE, AUDIENCE_ROLES, BODY_MAX_LENGTH, HTTP_SERVER_ERROR, TITLE_MAX_LENGTH } from "./constants";
 import { BROADCASTS_KEY, createBroadcast, previewAudience } from "./queries";
 
 const KIND_LABELS: Readonly<Record<AudienceKind, string>> = {
@@ -41,8 +42,16 @@ function Counter({ id, value, max, label }: { id: string; value: string; max: nu
   );
 }
 
-export function BroadcastForm(): React.JSX.Element {
+// The backend has no idempotency key: after a network error or a 5xx the first POST may already be queued.
+function isAmbiguous(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.status >= HTTP_SERVER_ERROR;
+}
+
+export function BroadcastForm({ onSent }: { onSent: () => void }): React.JSX.Element {
   const client = useQueryClient();
+  const batalRef = useRef<HTMLButtonElement>(null);
+  const kirimRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const [draft, setDraft] = useState<AudienceDraft>(EMPTY_AUDIENCE);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -75,6 +84,14 @@ export function BroadcastForm(): React.JSX.Element {
     }
   });
 
+  const dialogOpen = outgoing !== null;
+  // Focus moves into the dialog when it opens (the disabled "Kirim" would drop it on <body>) and back on close.
+  useEffect(() => {
+    if (dialogOpen) batalRef.current?.focus();
+    else if (wasOpen.current) kirimRef.current?.focus();
+    wasOpen.current = dialogOpen;
+  }, [dialogOpen]);
+
   const sendRun = useSubmitOnce(async (message: Outgoing): Promise<void> => {
     try {
       await createBroadcast({ title: message.title, body: message.body, audience: message.audience });
@@ -82,9 +99,17 @@ export function BroadcastForm(): React.JSX.Element {
       setTitle("");
       setBody("");
       setPreview(null); // the next send needs a fresh preview
+      onSent(); // back to the unfiltered first page so the new row is visible and polling starts
       void client.invalidateQueries({ queryKey: BROADCASTS_KEY });
     } catch (e) {
-      setError(errorMessage(e));
+      if (isAmbiguous(e)) {
+        // It may be queued already: no resend from this preview, and the history shows the truth.
+        setPreview(null);
+        void client.invalidateQueries({ queryKey: BROADCASTS_KEY });
+        setError(`${AMBIGUOUS_SEND_MESSAGE} ${errorMessage(e)}`);
+      } else {
+        setError(errorMessage(e));
+      }
     } finally {
       setOutgoing(null);
     }
@@ -163,21 +188,33 @@ export function BroadcastForm(): React.JSX.Element {
       {notice ? <p role="status" className="text-sm text-primary">{notice}</p> : null}
 
       <div>
-        <Button type="button" disabled={!canSend || outgoing !== null} onClick={openConfirm}>
+        <Button ref={kirimRef} type="button" disabled={!canSend || outgoing !== null} onClick={openConfirm}>
           Kirim
         </Button>
         {previewCount === null ? <p className="mt-1 text-xs text-muted-foreground">Hitung penerima dulu untuk target dan teks ini sebelum mengirim.</p> : null}
       </div>
 
       {outgoing ? (
-        <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-primary/5 p-4">
+        <div
+          role="alertdialog"
+          aria-labelledby="confirm-title"
+          aria-describedby="confirm-desc"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !sendRun.pending) setOutgoing(null);
+          }}
+          className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-primary/5 p-4"
+        >
           <p id="confirm-title" className="font-medium">Kirim ke {outgoing.count} penerima?</p>
-          <p id="confirm-desc" className="text-sm text-muted-foreground">Pesan tidak dapat ditarik setelah dikirim. Judul: {outgoing.title}</p>
+          <div id="confirm-desc" className="flex flex-col gap-1 text-sm">
+            <p className="text-muted-foreground">Pesan tidak dapat ditarik setelah dikirim.</p>
+            <p className="break-words font-medium">{outgoing.title}</p>
+            <p className="break-words whitespace-pre-wrap">{outgoing.body}</p>
+          </div>
           <div className="flex gap-2">
             <Button type="button" disabled={sendRun.pending} onClick={() => void sendRun.run(outgoing)}>
               Ya, kirim
             </Button>
-            <Button type="button" variant="outline" disabled={sendRun.pending} onClick={() => setOutgoing(null)}>
+            <Button ref={batalRef} type="button" variant="outline" disabled={sendRun.pending} onClick={() => setOutgoing(null)}>
               Batal
             </Button>
           </div>

@@ -12,3 +12,6 @@ export const AUDIENCE_ROLES = ["traveller", "tour_guide"] as const;
 export type AudienceRole = (typeof AUDIENCE_ROLES)[number];
 
 export const FIRST_PAGE = 1;
+
+export const HTTP_SERVER_ERROR = 500;
+export const AMBIGUOUS_SEND_MESSAGE = "Pengiriman mungkin sudah masuk antrean. Periksa riwayat sebelum mengirim ulang.";
