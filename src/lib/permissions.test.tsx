@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "./api";
 import { ALL_PERMISSIONS, SessionProvider, useCan, useSession } from "./permissions";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -37,6 +39,10 @@ function Probe(): React.JSX.Element {
       <p data-testid="pay">{String(canPay)}</p>
       <p data-testid="any">{String(canAny)}</p>
       <p data-testid="none">{String(canNone)}</p>
+      <p data-testid="error">{session.error instanceof ApiError ? session.error.code : (session.error?.message ?? "none")}</p>
+      <button type="button" onClick={session.reload}>
+        reload
+      </button>
     </div>
   );
 }
@@ -100,27 +106,64 @@ describe("SessionProvider / useCan", () => {
     expect(text("count")).toBe("0");
   });
 
-  it("is unauthenticated (no permissions) on 401", async () => {
-    fetchMock.mockResolvedValue(
-      Response.json({ success: false, error: { code: "UNAUTHENTICATED", message: "x", details: null } }, { status: 401 }),
+  it("is unauthenticated (no permissions) on 401 and on 403", async () => {
+    for (const status of [401, 403]) {
+      fetchMock.mockResolvedValue(
+        Response.json({ success: false, error: { code: "UNAUTHENTICATED", message: "x", details: null } }, { status }),
+      );
+      const { unmount } = render(
+        <SessionProvider>
+          <Probe />
+        </SessionProvider>,
+      );
+      await screen.findByText("unauthenticated");
+      expect(text("pay")).toBe("false");
+      expect(text("error")).toBe("none");
+      unmount();
+    }
+  });
+
+  it("is a retryable error (not unauthenticated) on a 503, still without permissions", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ success: false, error: { code: "BACKEND_UNAVAILABLE", message: "x", details: null } }, { status: 503 }),
     );
     render(
       <SessionProvider>
         <Probe />
       </SessionProvider>,
     );
-    await screen.findByText("unauthenticated");
+    await screen.findByText("error");
+    expect(text("pay")).toBe("false");
+    expect(text("error")).toBe("BACKEND_UNAVAILABLE");
+
+    fetchMock.mockResolvedValueOnce(sessionOf(["finance"], ["payments.write"]));
+    await userEvent.click(screen.getByRole("button", { name: "reload" }));
+    await screen.findByText("ready");
+    expect(text("pay")).toBe("true");
+    expect(text("error")).toBe("none");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("is an error (fail closed) on a network failure", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>,
+    );
+    await screen.findByText("error");
     expect(text("pay")).toBe("false");
   });
 
-  it("is unauthenticated (fail closed) on a malformed response", async () => {
+  it("is an error (fail closed) on a malformed response", async () => {
     fetchMock.mockResolvedValue(Response.json({ success: true, data: { user: 5 } }));
     render(
       <SessionProvider>
         <Probe />
       </SessionProvider>,
     );
-    await screen.findByText("unauthenticated");
+    await screen.findByText("error");
+    expect(text("pay")).toBe("false");
   });
 });
 

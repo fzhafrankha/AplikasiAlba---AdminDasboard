@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { z } from "zod";
 
-import { request } from "./api";
+import { ApiError, request } from "./api";
 
 // Names from the backend (internal/platform/authn/permissions.go, docs 03-api/08-admin.md).
 export const ALL_PERMISSIONS = [
@@ -36,28 +36,40 @@ const sessionSchema = z.object({ data: z.object({ user: sessionUserSchema }) });
 export type SessionUser = z.output<typeof sessionUserSchema>;
 
 export type SessionState = {
-  status: "loading" | "ready" | "unauthenticated";
+  // "error": the session could not be loaded for a reason other than being signed out (retry with reload()).
+  status: "loading" | "ready" | "unauthenticated" | "error";
   user: SessionUser | null;
   permissions: ReadonlySet<Permission>;
   adminRoles: readonly string[];
+  error: Error | null;
+  reload: () => void;
 };
 
-const LOADING: SessionState = { status: "loading", user: null, permissions: new Set(), adminRoles: [] };
-const UNAUTHENTICATED: SessionState = { ...LOADING, status: "unauthenticated" };
+type Loaded = Omit<SessionState, "reload">;
+
+const LOADING: Loaded = { status: "loading", user: null, permissions: new Set(), adminRoles: [], error: null };
+const UNAUTHENTICATED: Loaded = { ...LOADING, status: "unauthenticated" };
 
 const SessionContext = createContext<SessionState | null>(null);
 
-function toState(user: SessionUser): SessionState {
+function toState(user: SessionUser): Loaded {
   const permissions = new Set<Permission>();
   // Unknown names (a newer backend) are ignored, not an error.
   for (const name of user.permissions) if (KNOWN.has(name)) permissions.add(name as Permission);
-  return { status: "ready", user, permissions, adminRoles: user.admin_roles };
+  return { ...LOADING, status: "ready", user, permissions, adminRoles: user.admin_roles };
 }
 
-// Loads /api/auth/session once. Any failure leaves the session without permissions (fail closed);
-// request() already sends a dead session to /login.
+function toFailure(err: unknown): Loaded {
+  // Only a definite "not signed in" answer is unauthenticated; everything else may be transient.
+  if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return UNAUTHENTICATED;
+  return { ...LOADING, status: "error", error: err instanceof Error ? err : new Error("Gagal memuat sesi.") };
+}
+
+// Loads /api/auth/session once (again on reload()). Any failure leaves the session without
+// permissions (fail closed); request() already sends a dead session to /login.
 export function SessionProvider({ children }: { children: ReactNode }): React.JSX.Element {
-  const [state, setState] = useState<SessionState>(LOADING);
+  const [state, setState] = useState<Loaded>(LOADING);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,17 +77,23 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
       .then((res) => res.json() as Promise<unknown>)
       .then((body) => {
         const parsed = sessionSchema.safeParse(body);
-        if (!cancelled) setState(parsed.success ? toState(parsed.data.data.user) : UNAUTHENTICATED);
+        if (cancelled) return;
+        setState(parsed.success ? toState(parsed.data.data.user) : toFailure(new Error("Respons sesi tidak valid.")));
       })
-      .catch(() => {
-        if (!cancelled) setState(UNAUTHENTICATED);
+      .catch((err: unknown) => {
+        if (!cancelled) setState(toFailure(err));
       });
     return () => {
       cancelled = true;
     };
+  }, [attempt]);
+
+  const reload = useCallback((): void => {
+    setState(LOADING);
+    setAttempt((n) => n + 1);
   }, []);
 
-  return <SessionContext value={state}>{children}</SessionContext>;
+  return <SessionContext value={{ ...state, reload }}>{children}</SessionContext>;
 }
 
 export function useSession(): SessionState {
