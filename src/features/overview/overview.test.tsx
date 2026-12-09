@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -173,7 +173,62 @@ describe("<OverviewPage>", () => {
     await waitFor(() => expect(fetchMock.mock.calls.length).toBe(before + 2));
   });
 
-  it("polls no faster than the configured interval", () => {
-    expect(publicConfig.pollIntervalMs).toBeGreaterThanOrEqual(30000);
+  it("keeps showing the last good data when a later refetch fails", async () => {
+    const user = userEvent.setup();
+    mount();
+    await screen.findByText("Pembayaran menunggu verifikasi");
+    overviewResponse = fail(503, "BACKEND_UNAVAILABLE");
+    activityResponse = fail(503, "BACKEND_UNAVAILABLE");
+    await user.click(screen.getByRole("button", { name: "Muat ulang" }));
+    // Banner above, stale data still there, for both the overview and the activity card.
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    expect(within(card("Pembayaran menunggu verifikasi")).getByText("1")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Pendapatan IDR" })).toBeTruthy();
+    expect(within(screen.getByText("Pesan AI").parentElement as HTMLElement).getByText("14")).toBeTruthy();
+    // Recovery clears the banners.
+    overviewResponse = ok(BACKEND_OVERVIEW);
+    activityResponse = ok(BACKEND_ACTIVITY);
+    await user.click(screen.getAllByRole("button", { name: "Coba lagi" })[0] as HTMLElement);
+    await user.click(screen.getAllByRole("button", { name: "Coba lagi" })[0] as HTMLElement);
+    await waitFor(() => expect(screen.queryAllByRole("alert")).toHaveLength(0));
+  });
+
+  it("scopes the 'Muat ulang' busy state to its own queries", async () => {
+    mount();
+    await screen.findByText("Aktivitas 24 jam terakhir");
+    expect((screen.getByRole("button", { name: "Muat ulang" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("polling", () => {
+  const PATHS = ["/api/bff/admin/overview", "/api/bff/admin/system/activity"];
+  const polled = (): number => fetchMock.mock.calls.filter(([url]) => PATHS.includes(String(url))).length;
+
+  beforeEach(() => {
+    // shouldAdvanceTime keeps Testing Library's waitFor working under fake timers.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    focusManager.setFocused(undefined);
+    vi.useRealTimers();
+  });
+
+  it("fires exactly one request pair per publicConfig.pollIntervalMs", async () => {
+    mount();
+    await screen.findByText("Aktivitas 24 jam terakhir");
+    const before = polled();
+    await vi.advanceTimersByTimeAsync(publicConfig.pollIntervalMs - 1000);
+    expect(polled()).toBe(before);
+    await vi.advanceTimersByTimeAsync(1000 + 500);
+    expect(polled()).toBe(before + 2);
+  });
+
+  it("pauses while the tab is hidden", async () => {
+    mount();
+    await screen.findByText("Aktivitas 24 jam terakhir");
+    const before = polled();
+    focusManager.setFocused(false);
+    await vi.advanceTimersByTimeAsync(publicConfig.pollIntervalMs * 2 + 500);
+    expect(polled()).toBe(before);
   });
 });

@@ -18,18 +18,16 @@ const ROWS: readonly { key: Exclude<keyof Activity, "window_hours">; label: stri
 ];
 
 export function ActivityCard(): React.JSX.Element {
-  const { data, error, isPending, refetch } = useActivity();
+  const { data, error, refetch } = useActivity();
   return (
     <Card>
       <CardHeader>
         <CardTitle>{data ? `Aktivitas ${data.window_hours} jam terakhir` : "Aktivitas sistem"}</CardTitle>
       </CardHeader>
-      <CardContent>
-        {error ? (
-          <ErrorState error={error} onRetry={() => void refetch()} />
-        ) : isPending ? (
-          <p role="status" className="text-sm text-muted-foreground">Memuat aktivitas…</p>
-        ) : (
+      <CardContent className="flex flex-col gap-3">
+        {/* Data first: a failed poll keeps the last good numbers and shows a banner above them. */}
+        {error ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
+        {data ? (
           <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
             {ROWS.map(({ key, label }) => (
               <div key={key} className="flex items-baseline justify-between gap-3">
@@ -38,6 +36,8 @@ export function ActivityCard(): React.JSX.Element {
               </div>
             ))}
           </dl>
+        ) : error ? null : (
+          <p role="status" className="text-sm text-muted-foreground">Memuat aktivitas…</p>
         )}
       </CardContent>
     </Card>

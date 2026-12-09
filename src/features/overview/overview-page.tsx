@@ -113,9 +113,10 @@ function RevenueCard({ revenue }: { revenue: CurrencyRevenue[] }): React.JSX.Ele
 }
 
 export function OverviewPage(): React.JSX.Element {
-  const { data, error, isPending, refetch } = useOverview();
+  const { data, error, refetch } = useOverview();
   const queryClient = useQueryClient();
-  const fetching = useIsFetching() > 0;
+  // Scoped to this page's own queries, not every query in the app.
+  const fetching = useIsFetching({ queryKey: OVERVIEW_KEY }) + useIsFetching({ queryKey: ACTIVITY_KEY }) > 0;
 
   const reload = (): void => {
     void queryClient.invalidateQueries({ queryKey: OVERVIEW_KEY });
@@ -131,11 +132,9 @@ export function OverviewPage(): React.JSX.Element {
         </Button>
       </div>
 
-      {error ? (
-        <ErrorState error={error} onRetry={() => void refetch()} />
-      ) : isPending ? (
-        <p role="status" className="text-sm text-muted-foreground">Memuat ringkasan…</p>
-      ) : (
+      {/* Data first: a failed poll keeps the last good data and shows a banner above it. */}
+      {error ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
+      {data ? (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {QUEUES.map(({ field, label, href, permission }) => (
@@ -149,6 +148,8 @@ export function OverviewPage(): React.JSX.Element {
             <CountList title="Pengguna per peran" counts={data.users_by_role} labels={ROLE_LABELS} />
           </div>
         </>
+      ) : error ? null : (
+        <p role="status" className="text-sm text-muted-foreground">Memuat ringkasan…</p>
       )}
       <ActivityCard />
     </section>
