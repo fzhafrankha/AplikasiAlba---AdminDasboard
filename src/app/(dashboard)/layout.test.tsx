@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
+import { Component, type ReactNode } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const replace = vi.fn();
+const notFound = vi.fn<() => never>();
 let pathname = "/overview";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
   usePathname: () => pathname,
+  notFound: () => notFound(),
 }));
 
 const logout = vi.fn<() => Promise<void>>();
@@ -34,17 +37,34 @@ function session(name: string, roles: string[], permissions: string[]): Response
   });
 }
 
+// Stands in for Next's not-found boundary: notFound() throws, the boundary shows the 404.
+class NotFoundBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+  render(): ReactNode {
+    return this.state.failed ? <p>404</p> : this.props.children;
+  }
+}
+
 function mount(): ReturnType<typeof render> {
   return render(
-    <DashboardLayout>
-      <p>isi halaman</p>
-    </DashboardLayout>,
+    <NotFoundBoundary>
+      <DashboardLayout>
+        <p>isi halaman</p>
+      </DashboardLayout>
+    </NotFoundBoundary>,
   );
 }
 
 beforeEach(() => {
   pathname = "/overview";
   replace.mockReset();
+  notFound.mockReset().mockImplementation(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  });
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
   logout.mockReset().mockResolvedValue(undefined);
   stopRefresh.mockReset();
   startSessionRefresh.mockReset().mockReturnValue(stopRefresh);
@@ -54,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("dashboard layout session states", () => {
@@ -176,10 +197,28 @@ describe("dashboard layout permission gate", () => {
     expect(await screen.findByText("isi halaman")).toBeTruthy();
   });
 
-  it("falls through for unknown paths so Next's not-found renders", async () => {
+  it("fails closed on a path that is not a registered area: notFound() runs and nothing renders", async () => {
     fetchMock.mockResolvedValue(session("Cici", ["content"], CONTENT));
     pathname = "/tidak-ada";
     mount();
-    expect(await screen.findByText("isi halaman")).toBeTruthy();
+    expect(await screen.findByText("404")).toBeTruthy();
+    expect(notFound).toHaveBeenCalled();
+    expect(screen.queryByText("isi halaman")).toBeNull();
+  });
+
+  it.each(["//payments", "/Payments", "/payments/", "/%70ayments"])("gates the obfuscated path %s like /payments", async (path) => {
+    fetchMock.mockResolvedValue(session("Cici", ["content"], CONTENT));
+    pathname = path;
+    mount();
+    expect(await screen.findByText("Tidak punya akses")).toBeTruthy();
+    expect(screen.queryByText("isi halaman")).toBeNull();
+  });
+
+  it("denies (forbidden, not the area) a path whose first segment cannot be decoded", async () => {
+    fetchMock.mockResolvedValue(session("Cici", ["content"], CONTENT));
+    pathname = "/%E0%A4%A";
+    mount();
+    expect(await screen.findByText("Tidak punya akses")).toBeTruthy();
+    expect(screen.queryByText("isi halaman")).toBeNull();
   });
 });

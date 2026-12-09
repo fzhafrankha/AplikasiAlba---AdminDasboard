@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { ALL_PERMISSIONS, type Permission } from "@/lib/permissions";
 
-import { features, visibleFeatures } from "./registry";
+import { features, resolveArea, visibleFeatures } from "./registry";
 
 const FINANCE: Permission[] = [
   "payments.read", "payments.write", "refunds.write", "payouts.write", "revenue.read", "bank_accounts.write",
@@ -52,5 +52,73 @@ describe("feature registry", () => {
       expect(existsSync(join(process.cwd(), "src/features", f.id, `${f.id}-page.tsx`)), `${f.id} feature page`).toBe(true);
       expect(existsSync(join(process.cwd(), "src/app/(dashboard)", f.id, "page.tsx")), `${f.id} route`).toBe(true);
     }
+  });
+});
+
+// The permission map is a contract: parallel area agents must not drift it silently.
+const EXPECTED_ANY_OF: Record<string, readonly Permission[] | "all"> = {
+  overview: "all",
+  payments: ["payments.read"],
+  "bank-accounts": ["bank_accounts.write"],
+  refunds: ["refunds.write"],
+  payouts: ["payouts.write"],
+  revenue: ["revenue.read"],
+  users: ["users.read"],
+  guides: ["guides.read"],
+  schedules: ["schedules.read"],
+  bookings: ["bookings.read"],
+  documents: ["documents.read"],
+  support: ["support.chat"],
+  broadcasts: ["broadcasts.write"],
+  catalog: ["catalog.write"],
+  visa: ["visa.read"],
+  settings: "all",
+  audit: ["audit.read"],
+};
+
+describe("permission map", () => {
+  it.each(Object.entries(EXPECTED_ANY_OF))("%s requires exactly %j", (id, anyOf) => {
+    expect(features.find((f) => f.id === id)?.anyOf).toEqual(anyOf);
+  });
+
+  it("covers exactly the 17 areas", () => {
+    expect(Object.keys(EXPECTED_ANY_OF).sort()).toEqual(features.map((f) => f.id).sort());
+  });
+});
+
+describe("resolveArea", () => {
+  const areaOf = (path: string): string => {
+    const m = resolveArea(path);
+    return m.kind === "area" ? `area:${m.feature.id}` : m.kind;
+  };
+
+  it.each([
+    ["/payments", "area:payments"],
+    ["/payments/", "area:payments"],
+    ["/payments/abc", "area:payments"],
+    ["//payments", "area:payments"],
+    ["///payments//abc", "area:payments"],
+    ["/Payments", "area:payments"],
+    ["/PAYMENTS/abc", "area:payments"],
+    ["/%70ayments", "area:payments"],
+    ["/bank-accounts/new", "area:bank-accounts"],
+  ])("%s -> %s", (path, expected) => {
+    expect(areaOf(path)).toBe(expected);
+  });
+
+  it.each([
+    ["/", "root"],
+    ["", "root"],
+    ["//", "root"],
+  ])("%j -> %s", (path, expected) => {
+    expect(areaOf(path)).toBe(expected);
+  });
+
+  it.each(["/tidak-ada", "/payments%2Fx", "/paymentsx", "/%2e%2e", "/overview.json"])("%s is unknown (fail closed, not an area)", (path) => {
+    expect(areaOf(path)).toBe("unknown");
+  });
+
+  it.each(["/%", "/%E0%A4%A", "/payments%zz"])("%s is malformed (decode failure is denied)", (path) => {
+    expect(areaOf(path)).toBe("malformed");
   });
 });

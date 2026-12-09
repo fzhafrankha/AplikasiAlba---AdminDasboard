@@ -59,8 +59,25 @@ export function visibleFeatures(can: (p: Permission) => boolean): FeatureManifes
   return features.filter((f) => canOpen(f, can));
 }
 
-// "/payments/abc" -> the payments manifest; unknown or root paths -> undefined.
-export function featureForPath(pathname: string): FeatureManifest | undefined {
-  const segment = pathname.split("/")[1] ?? "";
-  return features.find((f) => f.href === `/${segment}`);
+export type AreaMatch =
+  | { kind: "root" }
+  | { kind: "area"; feature: FeatureManifest }
+  | { kind: "unknown" }
+  | { kind: "malformed" };
+
+// Which area a path belongs to, by its first segment. The segment is normalized before the
+// comparison (empty segments dropped, percent-decoded, lowercased) so "//payments", "/Payments"
+// and "/%70ayments" cannot slip past the gate. "unknown" (no manifest) and "malformed" (undecodable)
+// are for the caller to deny.
+export function resolveArea(pathname: string): AreaMatch {
+  const first = pathname.split("/").find((segment) => segment !== "");
+  if (first === undefined) return { kind: "root" };
+  let name: string;
+  try {
+    name = decodeURIComponent(first).toLowerCase();
+  } catch {
+    return { kind: "malformed" };
+  }
+  const feature = features.find((f) => f.href === `/${name}`);
+  return feature ? { kind: "area", feature } : { kind: "unknown" };
 }
