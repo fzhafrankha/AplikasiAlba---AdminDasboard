@@ -14,6 +14,7 @@ export function useRefunds(status: RefundStatus | "", page: number): UseQueryRes
     queryKey: [...REFUNDS_KEY, { status, page }],
     queryFn: () => apiList("admin/refunds", refundSchema, { status, page }),
     ...SENSITIVE_QUERY_OPTIONS,
+    refetchOnReconnect: false, // each refetch is another audited decrypt
   });
 }
 
