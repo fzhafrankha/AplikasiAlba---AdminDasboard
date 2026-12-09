@@ -1,6 +1,6 @@
 # E2E: overview and system activity
 
-Target: `http://localhost:3000` (`npm run dev`) with the local backend (`scripts/dev-backend.sh start`, `npm run seed`).
+Target: `http://localhost:3000` (production build via `npx next start -p 3000`, because Obscura does not hydrate `next dev`; see `e2e/auth.md`) or `http://localhost:8787` (`npm run preview`) with the local backend (`scripts/dev-backend.sh start`, `npm run seed`).
 Accounts and TOTP secrets: `.seed/state.json` (never paste them into reports). Login steps, Obscura prerequisite and the MFA budget
 (5 attempts per 5 minutes per admin, a code is not reusable within 90 s) are in `e2e/auth.md`. Use `finance` and `content` once each;
 wait for the next 30 s TOTP window if a fresh code is needed for the same admin.
@@ -11,13 +11,19 @@ wait for the next 30 s TOTP window if a fresh code is needed for the same admin.
 |---|--------|----------|
 | 1 | Log in as `finance` (see `e2e/auth.md`), land on `/` | Redirect to `/overview`; heading "Ringkasan" |
 | 2 | Read the queue cards | "Pembayaran menunggu verifikasi" shows `1` (seed: one submitted payment); "Refund perlu ditransfer" shows `0` (the digit, not blank) |
-| 3 | `browser_links` | Card "Pembayaran menunggu verifikasi" links to `/payments?status=submitted`; "Refund perlu ditransfer" links to `/refunds?status=pending` (finance has `payments.read` and `refunds.write`) |
-| 4 | Cards for areas `finance` cannot open ("Verifikasi pemandu tertunda", "Chat dukungan belum dibalas") | Shown with a count but no `<a>` |
-| 5 | Revenue card "Pendapatan bulan ini" | One block per currency (e.g. IDR and USD) with separate amounts; no combined total across currencies |
+| 3 | `browser_links` | Cards link to `/payments?status=submitted` ("Pembayaran menunggu verifikasi"), `/refunds?status=pending` ("Refund perlu ditransfer") and `/guides?verification_status=pending` ("Verifikasi pemandu tertunda": finance has `guides.read`) |
+| 4 | Card for the area `finance` cannot open ("Chat dukungan belum dibalas", needs `support.chat`) | Shown with its count (`0`) but no `<a>` |
+| 5 | Revenue card "Pendapatan bulan ini" | One block per currency with separate amounts, no combined total across currencies (seed data has IDR only: "Tertunda Rp 1.500.000", the rest Rp 0) |
 | 6 | Activity card "Aktivitas 24 jam terakhir" | Eight rows with numbers (zeros shown as `0`) |
-| 7 | Sidebar | Finance groups only: Ringkasan, payments, refunds, payouts, revenue, bank accounts, settings; no catalog, visa or broadcasts |
-| 8 | Click "Muat ulang" | Button disabled while loading; two requests to `/api/bff/admin/overview` and `/api/bff/admin/system/activity` (`browser_network_requests`) |
+| 7 | Sidebar | Exactly: Ringkasan; Keuangan: Pembayaran, Rekening Bank, Pengembalian Dana, Pencairan Dana, Pendapatan; Operasional: Pengguna, Tour Guide, Jadwal Tour, Pemesanan; Sistem: Pengaturan. No Katalog, Visa, Broadcast, Dokumen, Dukungan Chat, Log Audit |
+| 8 | Click "Muat ulang" | Exactly one request each to `/api/bff/admin/overview` and `/api/bff/admin/system/activity`. Obscura cannot observe the transient disabled state; the disabled state is covered by `overview.test.tsx`. Tip: wrap `window.fetch` with `browser_evaluate` to count requests (the network log is cumulative per page load) |
 | 9 | `browser_reload` on `/overview` | Still logged in, same page (no redirect to `/login`) |
-| 10 | Wait 35 s on the tab | One more pair of requests (poll every `pollIntervalMs` = 30 s), not more |
-| 11 | Clear cookies; log in as `content` | `/overview` shows; queue cards have no links ("Pembayaran menunggu verifikasi" etc. plain); sidebar shows catalog, visa, schedules and not payments/refunds/payouts |
-| 12 | As `content`, navigate `/payments` | "Tidak punya akses" (shell gate), no data request for payments |
+| 10 | Wait 35 s on the tab (use a fetch counter) | Exactly one more pair of requests (poll every `pollIntervalMs` = 30 s), not more |
+| 11 | Clear cookies; log in as `content` | `/overview` shows; none of the four queue cards has a link (`browser_links` lists only the sidebar); sidebar: Ringkasan, Jadwal Tour, Katalog, Visa, Pengaturan |
+| 12 | As `content`, navigate `/payments` | "Tidak punya akses" (shell gate), no `/api/bff/...payments` request |
+| 13 | As `content`, navigate `/payments/abc`, `/paymentsx`, `/tidak-ada` | 404 page (no `[id]` route exists until the payments area is built; re-check the gate on `/payments/<id>` once it exists: expect "Tidak punya akses"). `//payments` is redirected (308) to `/payments` -> "Tidak punya akses" |
+| 14 | As `content`, navigate `/` | Lands on `/overview` |
+| 15 | As `finance`, navigate `/catalog` | "Tidak punya akses" |
+| 16 | Session expiry: `browser_set_cookie` `alba_at` = garbage (`http_only: true`, path `/`), then `browser_reload` | Network log: `GET /api/auth/session` 401, exactly one `POST /api/auth/refresh` 200, session 200, page renders |
+| 17 | Same, but click "Muat ulang" without reload (two parallel BFF 401s) | Exactly one `POST /api/auth/refresh`, both requests retried with 200 |
+| 18 | Set `alba_at` garbage AND `alba_rt` garbage (`path: /api/auth`), click "Muat ulang" | Lands on `/login`, `browser_get_cookies` empty |
