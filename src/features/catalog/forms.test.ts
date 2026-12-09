@@ -29,15 +29,19 @@ describe("buildCountryBody", () => {
   const blank = countryFormFrom();
   it("create requires name, iso_code and iso2 and sends only filled fields", () => {
     expect(buildCountryBody(blank).ok).toBe(false);
-    const r = buildCountryBody({ ...blank, name: " Peru ", iso_code: "per", iso2: "pe" });
-    expect(r).toEqual({ ok: true, body: { name: "Peru", iso_code: "PER", iso2: "PE" } });
+    const r = buildCountryBody({ ...blank, name: " Peru ", iso_code: "per", iso2: "pe", currency: "pen", timezone: " America/Lima " });
+    expect(r).toEqual({ ok: true, body: { name: "Peru", iso_code: "PER", iso2: "PE", currency: "PEN", timezone: "America/Lima" } });
   });
   it.each([
     ["iso_code", "PE"], ["iso_code", "P3R"], ["iso2", "PER"], ["currency", "ID"], ["flag_url", "not a url"], ["flag_url", "javascript:alert(1)"],
     ["emergency_numbers", "police 110"], ["emergency_numbers", ": 110"],
   ])("rejects %s = %j", (field, value) => {
-    const r = buildCountryBody({ ...blank, name: "Peru", iso_code: "PER", iso2: "PE", [field]: value });
+    const r = buildCountryBody({ ...blank, name: "Peru", iso_code: "PER", iso2: "PE", currency: "PEN", timezone: "America/Lima", [field]: value });
     expect(r.ok).toBe(false);
+  });
+  it.each([["currency", ""], ["timezone", ""], ["timezone", "   "]])("currency and timezone are required: %s = %j is refused on create and on edit", (field, value) => {
+    expect(buildCountryBody({ ...blank, name: "Peru", iso_code: "PER", iso2: "PE", currency: "PEN", timezone: "America/Lima", [field]: value }).ok).toBe(false);
+    expect(buildCountryBody({ ...countryFormFrom(COUNTRY), [field]: value }, COUNTRY).ok).toBe(false);
   });
   it("never sends an empty name or iso code on edit (the backend would store them)", () => {
     const form = countryFormFrom(COUNTRY);
@@ -55,8 +59,8 @@ describe("buildCountryBody", () => {
   });
   it("clearing a field on edit sends an empty value", () => {
     const form = countryFormFrom(COUNTRY);
-    const r = buildCountryBody({ ...form, currency: "", languages: "" }, COUNTRY);
-    expect(r).toEqual({ ok: true, body: { currency: "", languages: [] } });
+    const r = buildCountryBody({ ...form, climate_info: "", languages: "" }, { ...COUNTRY, climate_info: "Old" });
+    expect(r).toEqual({ ok: true, body: { climate_info: "", languages: [] } });
   });
 });
 

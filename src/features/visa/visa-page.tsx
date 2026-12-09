@@ -129,7 +129,7 @@ export function VisaPage(): React.JSX.Element {
                   <div className={stale ? "rounded bg-amber-500/15 px-1.5 py-1" : undefined}>
                     <div>{v.last_verified_at}</div>
                     <div className="text-xs text-muted-foreground">{days} hari lalu</div>
-                    {stale ? <div className="text-xs font-medium text-amber-700 dark:text-amber-400">Perlu diverifikasi ulang (lebih dari {VISA_STALE_DAYS} hari)</div> : null}
+                    {stale ? <div className="text-xs font-medium text-amber-700 dark:text-amber-400">Perlu diverifikasi ulang ({VISA_STALE_DAYS} hari atau lebih)</div> : null}
                   </div>
                 );
               },

@@ -36,7 +36,7 @@ export function CrowdEditor({
   const [cells, setCells] = useState<string[]>(emptyCells);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const source = place.data?.crowd.source ?? null;
+  const source = place.data?.crowd_source ?? null;
   const action = useAction(
     async (slots: CrowdSlot[]) => {
       const checked = validateSlots(slots);
@@ -44,7 +44,7 @@ export function CrowdEditor({
       return setCrowdPatterns(placeId, checked.slots);
     },
     CATALOG_KEY,
-    (result) => `Pola keramaian disimpan. Sumber data: ${sourceLabel(result.crowd.source)}.`,
+    (result) => `Pola keramaian disimpan. Sumber data: ${sourceLabel(result.crowd_source)}.`,
     (message) => {
       setConfirming(false);
       onDone(message);
@@ -60,9 +60,25 @@ export function CrowdEditor({
       return;
     }
     setProblem(null);
-    // Clearing everything, or overwriting an existing estimate, needs an explicit yes.
-    if (parsed.slots.length === 0 || source === "estimated") setConfirming(true);
+    // The STORED source (crowd_source) decides, not today's crowd block: anything but "unavailable" means a
+    // saved pattern exists, and saving (also an empty grid) replaces or deletes it, so it needs an explicit yes.
+    if (source !== "unavailable") setConfirming(true);
     else void action.run(parsed.slots);
+  }
+
+  // The grid appears only once the stored source is known (it decides whether saving needs a confirmation).
+  if (source === null) {
+    return (
+      <section aria-label={`Pola keramaian ${placeName}`} className="flex flex-col gap-3 rounded-lg border p-4">
+        <h3 className="text-base font-medium">Pola keramaian: {placeName}</h3>
+        {place.error ? <ErrorState error={place.error} onRetry={() => void place.refetch()} /> : <p className="text-sm text-muted-foreground">Memuat sumber data…</p>}
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Tutup
+          </Button>
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -70,7 +86,7 @@ export function CrowdEditor({
       <h3 className="text-base font-medium">Pola keramaian: {placeName}</h3>
       {place.error ? <ErrorState error={place.error} onRetry={() => void place.refetch()} /> : null}
       <p className="text-sm">
-        Sumber data saat ini: <strong>{source === null ? "memuat…" : sourceLabel(source)}</strong>
+        Sumber data saat ini: <strong>{sourceLabel(source)}</strong>
       </p>
       <div role="note" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
         <p>

@@ -24,7 +24,7 @@ let place: unknown;
 let overrides: Record<string, () => Response | Promise<Response>>;
 
 function serve(): void {
-  routeFetch((key) => {
+  routeFetch((key, init) => {
     const hook = overrides[key];
     if (hook) return hook();
     if (key === `GET ${BFF}/countries`) return ok(COUNTRIES);
@@ -38,7 +38,11 @@ function serve(): void {
     if (key === `POST ${BFF}/admin/destinations`) return ok(TOKYO_DETAIL, 201);
     if (key === `POST ${BFF}/admin/tourist-places`) return ok(SENSOJI_DETAIL, 201);
     if (key.startsWith(`DELETE ${BFF}/admin/`)) return ok({ deleted: true });
-    if (key.startsWith(`PUT ${BFF}/admin/tourist-places/`)) return ok(SENSOJI_DETAIL);
+    if (key.startsWith(`PUT ${BFF}/admin/tourist-places/`)) {
+      // Like the backend: the stored source follows the slot count; today's crowd block can still be "unavailable".
+      const slots = (JSON.parse(String(init?.body)) as { patterns: unknown[] }).patterns.length;
+      return ok({ ...SENSOJI_DETAIL, crowd_source: slots > 0 ? "estimated" : "unavailable" });
+    }
     if (key === `POST ${BFF}/uploads/presign`) return ok(PRESIGN, 201);
     if (key.startsWith(`PUT ${PRESIGN.upload_url.split("?")[0]}`)) return new Response(null, { status: 200 });
     return undefined;
@@ -62,6 +66,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// "Sumber data saat ini: <strong>...</strong>" (the warning note also contains <strong>Perkiraan</strong>).
+const sourceShown = (label: string): Promise<void> => waitFor(() => expect(screen.getByText(/Sumber data saat ini/).textContent).toContain(label));
 const writes = (): string[] => fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? "GET"} ${String(url)}`).filter((k) => !k.startsWith("GET "));
 
 describe("countries tab", () => {
@@ -90,6 +96,8 @@ describe("countries tab", () => {
     await userEvent.type(screen.getByLabelText("Nama negara"), "Chile");
     await userEvent.type(screen.getByLabelText("Kode ISO (3 huruf)"), "CH");
     await userEvent.type(screen.getByLabelText("Kode ISO2 (2 huruf)"), "CL");
+    await userEvent.type(screen.getByLabelText("Mata uang (kode 3 huruf)"), "clp");
+    await userEvent.type(screen.getByLabelText("Zona waktu (IANA)"), "America/Santiago");
     await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
     expect((await screen.findByRole("alert")).textContent).toContain("3 huruf");
     expect(writes()).toEqual([]);
@@ -102,12 +110,40 @@ describe("countries tab", () => {
     await userEvent.type(screen.getByLabelText("Nama negara"), "Chile");
     await userEvent.type(screen.getByLabelText("Kode ISO (3 huruf)"), "chl");
     await userEvent.type(screen.getByLabelText("Kode ISO2 (2 huruf)"), "cl");
+    await userEvent.type(screen.getByLabelText("Mata uang (kode 3 huruf)"), "clp");
+    await userEvent.type(screen.getByLabelText("Zona waktu (IANA)"), "America/Santiago");
     const release = holdWrites();
     await userEvent.dblClick(screen.getByRole("button", { name: "Simpan" }));
     release();
     await screen.findByText("Negara ditambahkan.");
     expect(writes()).toEqual([`POST ${BFF}/admin/countries`]);
-    expect(bodyOf(`POST ${BFF}/admin/countries`)).toEqual({ name: "Chile", iso_code: "CHL", iso2: "CL" });
+    expect(bodyOf(`POST ${BFF}/admin/countries`)).toEqual({ name: "Chile", iso_code: "CHL", iso2: "CL", currency: "CLP", timezone: "America/Santiago" });
+  });
+
+  it("create without currency or timezone is refused before any request", async () => {
+    mount();
+    await screen.findByRole("table", { name: "Daftar negara" });
+    await userEvent.click(screen.getByRole("button", { name: "Tambah negara" }));
+    await userEvent.type(screen.getByLabelText("Nama negara"), "Chile");
+    await userEvent.type(screen.getByLabelText("Kode ISO (3 huruf)"), "CHL");
+    await userEvent.type(screen.getByLabelText("Kode ISO2 (2 huruf)"), "CL");
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Mata uang wajib");
+    await userEvent.type(screen.getByLabelText("Mata uang (kode 3 huruf)"), "CLP");
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Zona waktu wajib"));
+    expect(writes()).toEqual([]);
+  });
+
+  it("clearing the timezone of an existing country on edit is refused before any request", async () => {
+    mount();
+    await screen.findByRole("table", { name: "Daftar negara" });
+    await userEvent.click(screen.getByRole("button", { name: "Ubah Japan" }));
+    const tz = await screen.findByLabelText("Zona waktu (IANA)");
+    await userEvent.clear(tz);
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Zona waktu wajib");
+    expect(writes()).toEqual([]);
   });
 
   it("COUNTRY_EXISTS (409) shows the mapped message and keeps the form open", async () => {
@@ -118,6 +154,8 @@ describe("countries tab", () => {
     await userEvent.type(screen.getByLabelText("Nama negara"), "Japan");
     await userEvent.type(screen.getByLabelText("Kode ISO (3 huruf)"), "JPN");
     await userEvent.type(screen.getByLabelText("Kode ISO2 (2 huruf)"), "JP");
+    await userEvent.type(screen.getByLabelText("Mata uang (kode 3 huruf)"), "clp");
+    await userEvent.type(screen.getByLabelText("Zona waktu (IANA)"), "America/Santiago");
     await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
     expect((await screen.findByRole("alert")).textContent).toContain(messageFor("COUNTRY_EXISTS", ""));
     expect(screen.getByRole("form", { name: "Tambah negara" })).toBeTruthy();
@@ -308,7 +346,7 @@ describe("places tab and crowd editor", () => {
     expect(note.textContent).toContain("mengganti seluruh pola");
     expect(note.textContent).toContain("Tidak tersedia");
     expect(note.textContent).toContain("Perkiraan");
-    await screen.findByText("Tidak tersedia", { selector: "strong" });
+    await sourceShown("Tidak tersedia");
     expect(screen.getAllByRole("textbox").filter((el) => el.getAttribute("aria-label")?.includes(":00") && (el as HTMLInputElement).value !== "")).toHaveLength(0);
     expect(screen.getAllByRole("group")).toHaveLength(7);
   });
@@ -322,7 +360,7 @@ describe("places tab and crowd editor", () => {
     const release = holdWrites();
     await userEvent.dblClick(screen.getByRole("button", { name: "Simpan pola keramaian" }));
     release();
-    await screen.findByText("Pola keramaian disimpan. Sumber data: Tidak tersedia.");
+    await screen.findByText("Pola keramaian disimpan. Sumber data: Perkiraan.");
     expect(writes()).toEqual([put]);
     const body = bodyOf(put) as { patterns: { day_of_week: number; hour: number; level: number }[] };
     expect(body).toEqual({
@@ -344,10 +382,12 @@ describe("places tab and crowd editor", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("saving an EMPTY grid needs an explicit confirmation and then sends patterns: []", async () => {
+  it("saving an EMPTY grid for a place with a stored estimate needs an explicit confirmation and then sends patterns: []", async () => {
+    place = UENO_DETAIL;
     await openPlaces();
-    await userEvent.click(screen.getByRole("button", { name: "Pola keramaian Senso-ji" }));
+    await userEvent.click(screen.getByRole("button", { name: "Pola keramaian Ueno Park" }));
     await screen.findByLabelText("Minggu 00:00");
+    await sourceShown("Perkiraan");
     await userEvent.click(screen.getByRole("button", { name: "Simpan pola keramaian" }));
     const dialog = screen.getByRole("alertdialog");
     expect(dialog.textContent).toContain("Hapus semua pola keramaian?");
@@ -357,7 +397,17 @@ describe("places tab and crowd editor", () => {
     expect(writes()).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Simpan pola keramaian" }));
     await userEvent.click(screen.getByRole("button", { name: "Ya, hapus semua pola" }));
+    await screen.findByText("Pola keramaian disimpan. Sumber data: Tidak tersedia.");
+    expect(bodyOf(`PUT ${BFF}/admin/tourist-places/${UENO.id}/crowd-patterns`)).toEqual({ patterns: [] });
+  });
+
+  it("an empty grid for a place whose stored source is already unavailable needs no scary confirmation", async () => {
+    await openPlaces();
+    await userEvent.click(screen.getByRole("button", { name: "Pola keramaian Senso-ji" }));
+    await sourceShown("Tidak tersedia");
+    await userEvent.click(screen.getByRole("button", { name: "Simpan pola keramaian" }));
     await screen.findByText(/Pola keramaian disimpan/);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(bodyOf(put)).toEqual({ patterns: [] });
   });
 
@@ -365,6 +415,8 @@ describe("places tab and crowd editor", () => {
     place = UENO_DETAIL;
     await openPlaces();
     await userEvent.click(screen.getByRole("button", { name: "Pola keramaian Ueno Park" }));
+    // Stored source is "estimated" although today's crowd block says "unavailable": the stored value wins.
+    await sourceShown("Perkiraan");
     await userEvent.type(await screen.findByLabelText("Rabu 12:00"), "55");
     await userEvent.click(screen.getByRole("button", { name: "Simpan pola keramaian" }));
     expect(screen.getByRole("alertdialog").textContent).toContain("Ganti seluruh pola keramaian?");
@@ -416,6 +468,8 @@ describe("slow writes", () => {
     await userEvent.type(screen.getByLabelText("Nama negara"), "Chile");
     await userEvent.type(screen.getByLabelText("Kode ISO (3 huruf)"), "CHL");
     await userEvent.type(screen.getByLabelText("Kode ISO2 (2 huruf)"), "CL");
+    await userEvent.type(screen.getByLabelText("Mata uang (kode 3 huruf)"), "clp");
+    await userEvent.type(screen.getByLabelText("Zona waktu (IANA)"), "America/Santiago");
     await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
     expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
     await screen.findByText("Negara ditambahkan.");

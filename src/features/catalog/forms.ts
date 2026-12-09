@@ -105,7 +105,10 @@ export function buildCountryBody(form: CountryForm, current?: CountryDetail): Bu
   if (!/^[A-Z]{2}$/.test(iso2)) return fail("Kode ISO2 harus 2 huruf (contoh: JP).");
   if (officialName.length > LIMITS.officialName) return fail(`Nama resmi maksimal ${LIMITS.officialName} karakter.`);
   if (flagUrl !== "" && !validUrl(flagUrl)) return fail("URL bendera harus berupa URL http(s) yang valid.");
-  if (currency !== "" && !/^[A-Z]{3}$/.test(currency)) return fail("Mata uang harus kode 3 huruf (contoh: JPY).");
+  // Required (create and edit): an empty value passes the backend's omitempty binding and is stored as "",
+  // which silently changes how schedule and crowd hours are read (timezone) or priced (currency).
+  if (!/^[A-Z]{3}$/.test(currency)) return fail("Mata uang wajib diisi dengan kode 3 huruf (contoh: JPY).");
+  if (form.timezone.trim() === "") return fail("Zona waktu wajib diisi (contoh: Asia/Tokyo).");
   const languages = splitList(form.languages);
   if (languages.length > LIMITS.languages) return fail(`Bahasa maksimal ${LIMITS.languages} item.`);
   const emergency = parseEmergency(form.emergency_numbers);

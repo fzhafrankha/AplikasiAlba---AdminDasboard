@@ -27,6 +27,25 @@ export function validatePhotoFile(file: { type: string; size: number }): string 
   return null;
 }
 
+const LOCAL_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]", "::1"];
+
+// Fail closed: a missing, relative or localhost photo base must never be stored on a record (the backend's
+// `url` binding would accept a localhost URL and the image would be broken for every traveller). Returns
+// an Indonesian problem text or null. `page` is the admin page's own location.
+export function photoBaseProblem(base: string, page: { hostname: string; protocol: string }): string | null {
+  const unusable = "Alamat publik penyimpanan foto belum diatur dengan benar (NEXT_PUBLIC_ALBA_STORAGE_PUBLIC_URL). Foto tidak bisa diunggah; data tetap bisa disimpan tanpa foto.";
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    return unusable;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return unusable;
+  if (url.protocol === "http:" && page.protocol === "https:") return unusable;
+  if (LOCAL_HOSTS.includes(url.hostname) && !LOCAL_HOSTS.includes(page.hostname)) return unusable;
+  return null;
+}
+
 // Public URL of an uploaded catalog photo: public base + key. Null for any key that is not a
 // catalog photo key, so a wrong response can never produce a URL to somewhere else.
 export function catalogPhotoUrl(fileKey: string): string | null {
@@ -47,6 +66,9 @@ const presignSchema = z.object({
 export async function uploadCatalogPhoto(file: File): Promise<string> {
   const invalid = validatePhotoFile(file);
   if (invalid) throw new PhotoUploadError(invalid);
+  // Checked BEFORE presign and PUT so a misconfigured base leaves no orphaned object behind.
+  const baseProblem = photoBaseProblem(STORAGE_PUBLIC_BASE_URL, globalThis.location);
+  if (baseProblem) throw new PhotoUploadError(baseProblem);
   const presign = await apiSend(
     "POST",
     "uploads/presign",

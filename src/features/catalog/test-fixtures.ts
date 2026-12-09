@@ -56,7 +56,9 @@ export const SENSOJI = {
 export const UENO = { ...SENSOJI, id: "44444444-4444-4444-8444-444444444445", name: "Ueno Park", category: null, photo: null, rating: null, latitude: null, longitude: null, crowd_source: "estimated" };
 
 const crowdUnavailable = { source: "unavailable", label: "Data Tidak Tersedia", current_level: null, current_percent: null, typical_busyness: null };
-const crowdEstimated = { source: "estimated", label: "Perkiraan", current_level: null, current_percent: null, typical_busyness: [] };
+// The detail `crowd` block is computed for TODAY only (buildCrowd): a place whose stored crowd_source is
+// "estimated" still reports crowd.source "unavailable" on a day without a slot. The two must be able to diverge.
+const crowdTodayEmpty = crowdUnavailable;
 export const SENSOJI_DETAIL = {
   ...SENSOJI,
   description: null,
@@ -70,7 +72,7 @@ export const SENSOJI_DETAIL = {
   google_place_id: null,
   crowd: crowdUnavailable,
 };
-export const UENO_DETAIL = { ...SENSOJI_DETAIL, ...UENO, photos: [], estimated_cost: null, cost_currency: null, crowd: crowdEstimated };
+export const UENO_DETAIL = { ...SENSOJI_DETAIL, ...UENO, photos: [], estimated_cost: null, cost_currency: null, crowd: crowdTodayEmpty };
 
 export const PHOTO_KEY = "public/catalog/admin-1/6f1d1c52-0000-4000-8000-000000000001.png";
 export const PRESIGN = {
