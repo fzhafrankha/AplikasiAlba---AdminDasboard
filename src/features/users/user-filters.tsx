@@ -18,18 +18,30 @@ const SELECT_CLASS = "h-8 rounded-lg border border-input bg-transparent px-2.5 t
 export function UserFiltersBar({ filters, onChange }: { filters: UserFilters; onChange: (changes: FilterChange) => void }): React.JSX.Element {
   const [text, setText] = useState(filters.search);
   const [seenSearch, setSeenSearch] = useState(filters.search);
+  // Terms this box pushed to the URL whose echo (new search params) has not arrived yet.
+  const [pending, setPending] = useState<string[]>([]);
 
-  // The URL changed from outside (sidebar link, browser back): follow it, otherwise the debounce below
-  // would push the stale text back into the URL. Adjusted during render so no stale frame is shown.
+  // The URL changed: if it is the echo of our own push, keep what was typed meanwhile; otherwise it
+  // came from outside (sidebar link, browser back): follow it, or the debounce below would push the
+  // stale text back. Adjusted during render so no stale frame is shown.
   if (seenSearch !== filters.search) {
     setSeenSearch(filters.search);
-    if (text.trim() !== filters.search) setText(filters.search);
+    const echo = pending.indexOf(filters.search);
+    if (echo >= 0) {
+      setPending(pending.slice(echo + 1));
+    } else {
+      setPending([]);
+      if (text.trim() !== filters.search) setText(filters.search);
+    }
   }
 
   useEffect(() => {
     const wanted = text.trim();
     if (wanted === filters.search) return;
-    const timer = setTimeout(() => onChange({ search: wanted, page: undefined }), SEARCH_DEBOUNCE_MS);
+    const timer = setTimeout(() => {
+      setPending((current) => [...current, wanted]);
+      onChange({ search: wanted, page: undefined });
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [text, filters.search, onChange]);
 

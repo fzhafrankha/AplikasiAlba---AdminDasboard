@@ -110,6 +110,39 @@ describe("UsersPage list", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("keeps keystrokes typed before the URL echo of its own push arrives; still follows external changes", async () => {
+    const { rerenderPage } = renderWithClient(<UsersPage />);
+    await screen.findByText("Sari Support");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const input = screen.getByLabelText("Cari nama atau email") as HTMLInputElement;
+    await user.type(input, "abc");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    });
+    expect(String(replace.mock.calls[0]?.[0])).toContain("search=abc");
+    await user.type(input, "d"); // typed before the router delivers the new params
+    search = new URLSearchParams("search=abc"); // the echo of our own push
+    rerenderPage(<UsersPage />);
+    expect(input.value).toBe("abcd");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    });
+    expect(replace).toHaveBeenCalledTimes(2);
+    expect(String(replace.mock.calls[1]?.[0])).toContain("search=abcd");
+    search = new URLSearchParams("search=abcd");
+    rerenderPage(<UsersPage />);
+    expect(input.value).toBe("abcd");
+    // A value nobody here pushed (sidebar link, back/forward) still overwrites the box.
+    search = new URLSearchParams("search=zzz");
+    rerenderPage(<UsersPage />);
+    expect(input.value).toBe("zzz");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS * 2);
+    });
+    expect(replace).toHaveBeenCalledTimes(2);
+  });
+
   it("changing the role filter updates the URL and drops the page", async () => {
     search = new URLSearchParams("page=2");
     renderWithClient(<UsersPage />);
