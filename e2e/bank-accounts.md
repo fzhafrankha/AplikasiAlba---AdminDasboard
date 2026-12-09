@@ -13,6 +13,7 @@ Roles: `finance` (has `bank_accounts.write`), `support` (does not). Seed data: o
 | 6 | "Ubah" on Wise, change holder to `PT Alba USD 2`; the "Mata uang" field is disabled | "Simpan": one `PATCH /api/bff/admin/bank-accounts/<id>` with body exactly `{"account_holder":"PT Alba USD 2"}`; message "Rekening diperbarui." |
 | 7 | "Ubah" on Wise, change nothing, "Simpan" | "Tidak ada perubahan."; no request |
 | 8 | "Nonaktifkan" on Wise | One PATCH `{"is_active":false}`; message "Rekening dinonaktifkan."; row shows "Nonaktif"; button now says "Aktifkan" |
+| 8a | (QA-C, added) "Nonaktifkan" on any ACTIVE account | Confirmation (alertdialog) naming bank, number and currency: "Nonaktifkan rekening <bank> <number> (<CUR>)? ..."; NO PATCH until "Ya, nonaktifkan rekening"; "Batal" sends nothing; double click on "Ya" = exactly ONE `PATCH {"is_active":false}`. "Aktifkan" has NO confirmation: one click = one `PATCH {"is_active":true}` |
 | 9 | "Hapus" on Wise, then "Batal" | Confirmation box "Konfirmasi hapus rekening" closes; no DELETE |
 | 10 | "Hapus" on Wise, "Ya, hapus rekening" | One `DELETE`; response `{deleted:true}`; Wise was never used by a payment, so after the refetch the row is gone and the message is "Rekening dihapus." |
 | 11 | "Hapus" on BCA (used by the seeded payment), confirm | `DELETE` answers `{deleted:true}` but the backend only deactivates: after the refetch BCA is still listed as "Nonaktif" and the message says it was already used by payments so it is "dinonaktifkan" ("tidak dihapus") |

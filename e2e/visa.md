@@ -33,7 +33,7 @@ Backend facts the UI is built around (verified in `internal/visa/visa.go`):
 | 12 | Edit again: click "Verifikasi hari ini", "Simpan" | One PATCH body `{"last_verified_at":"<today UTC>"}`; the row now shows "0 hari lalu" and no stale highlight |
 | 13 | Edit: Sumber resmi `http://x.test`, "Simpan" | Alert about `https://`; no request |
 | 14 | Click "Hapus visa Indonesia (IDN) ke QA Negara <TAG> (<QISO3>)" | Dialog 'Hapus aturan visa ... secara permanen?' stating that the deletion is permanent; no request yet; "Batal" closes it with no request. Again "Hapus", double-click "Ya, hapus permanen" -> exactly one `DELETE /api/bff/admin/visa-requirements/<id>`; notice "Aturan visa ... dihapus permanen."; the row is gone |
-| 15 | Direct URL check `/visa/anything` as `finance` | "Tidak punya akses" (the gate covers the whole tree) |
+| 15 | Direct URL check `/visa/anything` as `finance` | There is no `/visa/[id]` route: a hard navigation shows the 404 page (a soft `router.push` shows the gate text); `/visa` itself is the gate |
 | 16 | Backend failure: `scripts/dev-backend.sh stop`, reload `/visa` | Alert "Server tidak dapat dihubungi. Coba lagi nanti." with "Coba lagi"; at most 2 requests then none; restart, "Coba lagi": exactly one new request |
 | 17 | Phone width (375 px) | No horizontal page scroll (the table scrolls in its own container) |
 

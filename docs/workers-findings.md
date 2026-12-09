@@ -31,3 +31,12 @@ compared with the production Next server (`next start`, :3000). Both were driven
 ## Phase 4 QA-A addendum (next start :3000)
 
 - Nested-route gate verified in a real browser: as `content`, `/payments/<uuid>`, `/payments/abc` and `/users/<uuid>` render "Tidak punya akses" with no `/api/bff/admin/...` request; `//payments` is redirected to `/payments` (gate), `/Payments`, `/paymentsx` and `/tidak-ada` render the Indonesian 404 page ("Halaman tidak ditemukan", link "Ke Ikhtisar" to `/overview`, which works).
+
+## Phase 4 QA-C smoke test (`npm run preview`, workerd on :8787, Obscura)
+
+- Build: `opennextjs-cloudflare build` + `preview` ran clean (about 60 s); `wrangler dev` reported "Ready on http://localhost:8787". It rewrites `.next`/`.open-next`, so a running `next start` on :3000 keeps serving a stale tree: stop it first, rebuild with `npm run build` before using :3000 again.
+- Same as dev/`next start`: login with MFA (ops, finance), overview (queue cards, revenue block, sidebar per role), `/payments/abc` as `ops` (route exists, gate text "Tidak punya akses"), `/audit` as `finance` (gate), `/refunds` list (no account text in the DOM), logout (lands on `/login`, jar empty, `/overview` redirects back to `/login`). No console messages.
+- BFF Origin check on workerd: same-origin `fetch` POST `/api/bff/admin/payments/00000000-0000-0000-0000-000000000000/approve` as `finance` -> backend `404 PAYMENT_NOT_FOUND` (not 403 BAD_ORIGIN); as `ops` -> backend `403 FORBIDDEN` (permission, not origin). `curl` with `Origin: http://evil.test` or no Origin header and no session -> `403 BAD_ORIGIN`; `Origin: http://localhost:8787` and no session -> `401 UNAUTHENTICATED`.
+- Anonymous non-GET through the BFF (browser `fetch`, no cookies): `401 UNAUTHENTICATED` in about 5 ms, twice, no hang; `GET /api/auth/session` anonymous -> 401.
+- Dev vs workerd differences observed: none functional. (The backend CORS list already contains http://localhost:8787, so the BFF's server-side calls and the login flow work.)
+- `npx wrangler deploy --dry-run --outdir <scratch>` (no Cloudflare login needed): "Total Upload: 6120.43 KiB / gzip: 1258.73 KiB" (worker script bundle incl. dependencies; 64 asset files read from `.open-next/assets` separately). Compressed size 1.23 MiB is far below the Workers limit of 3 MiB (free plan, compressed) and 10 MiB (paid). Bindings printed: `env.ASSETS` and `env.ALBA_API_BASE_URL ("https://CHANGE-ME.invalid/api/v1")` (placeholder: set the real API base before a real deploy).

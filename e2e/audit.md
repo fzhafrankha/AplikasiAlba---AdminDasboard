@@ -15,7 +15,7 @@ Wrap `window.fetch` with `browser_evaluate` (counter per URL) before the steps t
 
 | # | Action | Expected |
 |---|--------|----------|
-| 1 | Log in as `finance`, open `/audit` and `/audit/abc` | Both show "Tidak punya akses"; NO request to `/api/bff/admin/audit-logs`; the sidebar has no "Log Audit" item. Log out, repeat as `ops`: same result (ops has `/broadcasts` but not `/audit`) |
+| 1 | Log in as `finance`, open `/audit` and `/audit/abc` | `/audit` shows "Tidak punya akses"; `/audit/abc` has no route, so a hard navigation shows the 404 page (a soft `router.push` shows the gate text); NO request to `/api/bff/admin/audit-logs`; the sidebar has no "Log Audit" item. Log out, repeat as `ops`: same result (ops has `/broadcasts` but not `/audit`) |
 | 2 | Log in as `super_admin`, menu shows "Log Audit", open it | Heading "Log Audit"; table "Log audit" with columns Waktu, Pelaku, Aksi, Target, IP, Request ID, Metadata; newest first; exactly one `GET /api/bff/admin/audit-logs?page=1&per_page=20` |
 | 3 | Read the "Waktu" cell of the first row | The UTC ISO timestamp exactly as the API gives it (e.g. `2026-12-09T03:04:05.123456Z`) and, under it, the local time followed by "(lokal)" |
 | 4 | Wait 35 s | Still exactly one request (no polling) |
@@ -26,6 +26,6 @@ Wrap `window.fetch` with `browser_evaluate` (counter per URL) before the steps t
 | 9 | Paste the UUID of the super_admin (from `.seed/state.json` admins) into "ID admin pelaku (UUID)", apply | Only that actor's rows; "Pelaku" cells show that UUID |
 | 10 | Pagination: with more than 20 rows click "Berikutnya" | URL gets `page=2`, one new request, "Halaman 2 dari N"; "Sebelumnya" returns to page 1 (no `page` param) |
 | 11 | Metadata expand: find a row with long metadata (e.g. an `admin.create_broadcast` row, or a setting value) | Text is cut with "…" and a "Tampilkan semua" button (`aria-expanded=false`); clicking shows everything and the button becomes "Ringkas" |
-| 12 | Plain text: look at the table cells (action, target, metadata) | Everything is literal text; `document.querySelector("table b, table script, table img")` is `null`. The markup case itself needs a row containing HTML, which the seed does not have: it is covered by `audit.test.tsx` ("HTML in action, target and metadata is shown as text") |
+| 12 | Plain text: look at the table cells (action, target, metadata) | Everything is literal text; `document.querySelector("table b, table script, table img")` is `null`. The markup case itself needs a row containing HTML, which the seed does not have: it is covered by `audit.test.tsx` ("HTML in action, target and metadata is shown as text"). Live check (QA-C): create a platform bank account named `QA<b>Bank</b>C` (e2e/bank-accounts.md), then `/audit?action=admin.create_bank_account`: the metadata cell reads `{"bank":"QA<b>Bank</b>C","currency":"SGD"}` as text and `document.querySelectorAll("table b").length` is 0 |
 | 13 | Click "Muat ulang" | Exactly one new request; rows stay visible while loading |
 | 14 | Backend failure: `scripts/dev-backend.sh stop`, click "Muat ulang" | Rows stay visible and an alert "Server tidak dapat dihubungi. Coba lagi nanti." with "Coba lagi" appears above them; at most 2 requests; restart the backend, click "Coba lagi": exactly one new request, alert gone |
