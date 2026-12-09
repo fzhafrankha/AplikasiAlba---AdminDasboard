@@ -6,7 +6,7 @@ see `e2e/auth.md`. Run against a production build (`next start -p 3000`) or `npm
 
 Backend facts the UI is built around:
 - `GET /admin/audit-logs?actor_user_id=&action=&date_from=&date_to=&page=&per_page=`; `action` is an EXACT match (not a prefix); `date_to` is inclusive (the backend
-  adds one day); dates are UTC; a malformed date is silently ignored by the backend, so the UI validates it before the request. An empty result arrives as `"data": null`.
+  adds one day); dates are UTC; a malformed date is silently ignored by the backend, so the UI validates it before the request.
 - Rows are produced by the earlier scenarios (logins, `admin.update_setting`, `admin.create_broadcast`, ...). If the DB is fresh there are at least the login entries.
 
 ## Steps (browser, `mcp__obscura__*`)

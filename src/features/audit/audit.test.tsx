@@ -38,7 +38,7 @@ function backendLog(over: Record<string, unknown> = {}): Record<string, unknown>
 
 type Call = { path: string };
 let calls: Call[] = [];
-let rows: Record<string, unknown>[] | null;
+let rows: Record<string, unknown>[];
 let total: number;
 let response: (() => Response) | null;
 const fetchMock = vi.fn<typeof fetch>();
@@ -97,8 +97,8 @@ describe("audit list", () => {
     expect(query().get("per_page")).toBe(String(publicConfig.pageSize));
   });
 
-  it("an empty result (backend sends data: null) is an empty state, not an error", async () => {
-    rows = null;
+  it("an empty result is an empty state, not an error", async () => {
+    rows = [];
     total = 0;
     mount();
     expect(await screen.findByText("Tidak ada log yang cocok.")).toBeTruthy();
