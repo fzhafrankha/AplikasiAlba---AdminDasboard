@@ -8,3 +8,9 @@ node_modules
 .wrangler
 .superpowers/
 e2e/results/
+
+# next / tooling
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+/coverage
