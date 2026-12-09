@@ -1,0 +1,10 @@
+.seed/
+.env*
+!.env.example
+.dev.vars
+node_modules
+.next
+.open-next
+.wrangler
+.superpowers/
+e2e/results/
