@@ -1,0 +1,24 @@
+import { z } from "zod";
+
+import { publicConfig } from "@/config/public";
+
+export const loginSchema = z.object({
+  identifier: z.string().trim().min(1, "Wajib diisi"),
+  password: z.string().min(1, "Wajib diisi"),
+});
+export type LoginValues = z.infer<typeof loginSchema>;
+
+export const mfaCodeSchema = z.object({
+  code: z
+    .string()
+    .regex(new RegExp(`^\\d{${publicConfig.totpCodeLength}}$`), `Kode harus ${publicConfig.totpCodeLength} digit angka`),
+});
+export type MfaCodeValues = z.infer<typeof mfaCodeSchema>;
+
+export const loginResultSchema = z.object({
+  data: z.object({ mfa_required: z.boolean(), mfa_setup_required: z.boolean() }),
+});
+
+export const totpSetupResultSchema = z.object({
+  data: z.object({ secret: z.string().min(1), otpauth_url: z.string().min(1) }),
+});

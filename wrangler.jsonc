@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "alba-admin-dashboard",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": { "enabled": true },
+  // ALBA_API_BASE_URL is a deliberate placeholder: getServerConfig() rejects any *.invalid host, so a
+  // deploy that forgot to set the real backend URL fails loudly instead of calling localhost.
+  // Local dev (next dev/start, preview) overrides it from .dev.vars. Set the real URL here before `npm run deploy`.
+  // ALBA_BFF_SHARED_SECRET is a secret: `wrangler secret put ALBA_BFF_SHARED_SECRET`.
+  "vars": {
+    "ALBA_API_BASE_URL": "https://CHANGE-ME.invalid/api/v1"
+  }
+}
