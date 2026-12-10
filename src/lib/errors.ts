@@ -37,6 +37,8 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   TOKEN_REVOKED: "Sesi sudah tidak berlaku. Silakan login ulang.",
   INVALID_REFRESH_TOKEN: "Sesi sudah berakhir. Silakan login ulang.",
   INVALID_PASSWORD: "Kata sandi salah.",
+  MFA_EMAIL_UNAVAILABLE: "Email cadangan belum diatur untuk akun ini.",
+  MFA_EMAIL_SAME: "Email cadangan harus berbeda dari email akun.",
   INVALID_OTP: "Kode verifikasi salah atau sudah kedaluwarsa.",
   OTP_COOLDOWN: "Tunggu sebentar sebelum meminta kode baru.",
   OTP_LIMIT: "Terlalu banyak permintaan kode. Coba lagi dalam 1 jam.",

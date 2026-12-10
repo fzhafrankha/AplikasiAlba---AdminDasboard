@@ -25,7 +25,7 @@ const JSON_HEADERS = { "content-type": "application/json" };
 type Step =
   | { kind: "credentials" }
   | { kind: "setup"; secret: string; otpauthUrl: string }
-  | { kind: "code" };
+  | { kind: "code"; emailAvailable: boolean };
 
 export function LoginForm(): React.JSX.Element {
   const router = useRouter();
@@ -58,7 +58,7 @@ export function LoginForm(): React.JSX.Element {
         body: JSON.stringify(values),
       });
       const login = loginResultSchema.parse(await res.json());
-      if (!login.data.mfa_setup_required) return setStep({ kind: "code" });
+      if (!login.data.mfa_setup_required) return setStep({ kind: "code", emailAvailable: login.data.mfa_email_available });
       const setup = totpSetupResultSchema.parse(
         await (await request("/api/auth/mfa/setup", { method: "POST", headers: JSON_HEADERS, body: "{}" })).json(),
       );
@@ -80,7 +80,11 @@ export function LoginForm(): React.JSX.Element {
       <CardHeader>
         <CardTitle>{step.kind === "credentials" ? "Masuk" : "Verifikasi dua langkah"}</CardTitle>
         <CardDescription>
-          {step.kind === "credentials" ? "Dasbor admin Trevora" : "Masukkan kode dari aplikasi autentikator Anda."}
+          {step.kind === "credentials"
+            ? "Dasbor admin Trevora"
+            : step.kind === "code" && step.emailAvailable
+              ? "Masukkan kode verifikasi Anda."
+              : "Masukkan kode dari aplikasi autentikator Anda."}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -116,7 +120,7 @@ export function LoginForm(): React.JSX.Element {
             onExpired={backToCredentials}
           />
         ) : (
-          <MfaForm onVerified={onVerified} onExpired={backToCredentials} />
+          <MfaForm emailAvailable={step.emailAvailable} onVerified={onVerified} onExpired={backToCredentials} />
         )}
       </CardContent>
     </Card>

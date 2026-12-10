@@ -10,6 +10,7 @@ const upstreamSchema = z.object({
   data: z.object({
     mfa_required: z.boolean().optional(),
     mfa_setup_required: z.boolean().optional(),
+    mfa_email_available: z.boolean().optional(),
     mfa_token: z.string().min(1).optional(),
     user: z.unknown().optional(),
     tokens: z.unknown().optional(),
@@ -32,12 +33,16 @@ export function POST(req: Request): Promise<Response> {
 
     const parsed = upstreamSchema.safeParse(await upstream.json().catch(() => null));
     if (!parsed.success) return errorResponse(502, "BAD_BACKEND_RESPONSE", "Respons backend tidak valid.");
-    const { mfa_required, mfa_setup_required, mfa_token, user, tokens } = parsed.data.data;
+    const { mfa_required, mfa_setup_required, mfa_email_available, mfa_token, user, tokens } = parsed.data.data;
 
     if (mfa_required === true && mfa_token !== undefined) {
       const res = noStoreJson({
         success: true,
-        data: { mfa_required: true, mfa_setup_required: mfa_setup_required ?? false },
+        data: {
+          mfa_required: true,
+          mfa_setup_required: mfa_setup_required ?? false,
+          ...(mfa_email_available ? { mfa_email_available } : {}),
+        },
       });
       setMfaToken(res, mfa_token, req);
       return res;

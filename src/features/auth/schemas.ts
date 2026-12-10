@@ -32,9 +32,15 @@ export const resetSchema = z.object({
 export type ResetValues = z.infer<typeof resetSchema>;
 
 export const loginResultSchema = z.object({
-  data: z.object({ mfa_required: z.boolean(), mfa_setup_required: z.boolean() }),
+  data: z.object({
+    mfa_required: z.boolean(),
+    mfa_setup_required: z.boolean(),
+    mfa_email_available: z.boolean().default(false),
+  }),
 });
 
 export const totpSetupResultSchema = z.object({
   data: z.object({ secret: z.string().min(1), otpauth_url: z.string().min(1) }),
 });
+
+export const mfaEmailSentSchema = z.object({ data: z.object({ sent_to: z.string() }) });

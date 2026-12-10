@@ -30,6 +30,9 @@ const BFF_ALLOWLIST: readonly AllowRule[] = [
   { method: "GET", pattern: /^me$/ },
   // The admin's own name (account page).
   { method: "PATCH", pattern: /^me$/ },
+  // The admin's backup sign-in email.
+  { method: "GET", pattern: /^me\/mfa-email$/ },
+  { method: "POST", pattern: /^me\/mfa-email(\/verify)?$/ },
   { method: "POST", pattern: /^uploads\/presign$/ },
   { method: "GET", pattern: /^bookings\/[^/]+$/ },
   { method: "POST", pattern: /^bookings\/[^/]+\/cancel$/ },

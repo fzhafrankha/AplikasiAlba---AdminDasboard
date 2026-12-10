@@ -5,12 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setRedirectToLogin } from "@/lib/api";
 import { SessionProvider, useSession } from "@/lib/permissions";
+import { QueryProvider } from "@/lib/query";
 
 import { AccountPage } from "./account-page";
 
 const fetchMock = vi.fn<typeof fetch>();
 const redirect = vi.fn();
 let name = "Admin Lama";
+let backup = { email: "", verified: false };
 
 const ok = (data: unknown = {}): Response => Response.json({ success: true, data });
 const fail = (status: number, code: string): Response =>
@@ -22,12 +24,15 @@ let answer: (url: string, init?: RequestInit) => Response;
 
 beforeEach(() => {
   name = "Admin Lama";
+  backup = { email: "", verified: false };
   answer = () => ok();
   redirect.mockReset();
   fetchMock.mockReset();
-  fetchMock.mockImplementation(async (url, init) =>
-    url === "/api/auth/session" ? session() : answer(url as string, init),
-  );
+  fetchMock.mockImplementation(async (url, init) => {
+    if (url === "/api/auth/session") return session();
+    if (url === "/api/bff/me/mfa-email" && init?.method === undefined) return ok(backup);
+    return answer(url as string, init);
+  });
   vi.stubGlobal("fetch", fetchMock);
   setRedirectToLogin(redirect);
 });
@@ -44,10 +49,12 @@ function HeaderName(): React.JSX.Element {
 async function open(): Promise<ReturnType<typeof userEvent.setup>> {
   const user = userEvent.setup();
   render(
-    <SessionProvider>
-      <HeaderName />
-      <Gate />
-    </SessionProvider>,
+    <QueryProvider>
+      <SessionProvider>
+        <HeaderName />
+        <Gate />
+      </SessionProvider>
+    </QueryProvider>,
   );
   await screen.findByLabelText("Nama");
   return user;
@@ -58,7 +65,10 @@ function Gate(): React.JSX.Element | null {
   return useSession().status === "ready" ? <AccountPage /> : null;
 }
 
-const calls = (): string[] => fetchMock.mock.calls.map(([url]) => url as string);
+// Page loads are left out: these tests care about what the admin's actions send.
+const LOADS = new Set(["/api/auth/session", "/api/bff/me/mfa-email"]);
+const calls = (): string[] =>
+  fetchMock.mock.calls.filter(([url, init]) => !LOADS.has(url as string) || init?.method !== undefined).map(([url]) => url as string);
 
 async function fillPassword(user: ReturnType<typeof userEvent.setup>, next: string, again: string): Promise<void> {
   await user.type(screen.getByLabelText("Kata sandi saat ini"), "kata-sandi-lama");
@@ -97,7 +107,7 @@ describe("account page", () => {
     await user.clear(screen.getByLabelText("Ulangi kata sandi baru"));
     await fillPassword(user, "kata-sandi-baru", "kata-sandi-beda");
     expect(screen.getByRole("alert").textContent).toMatch(/tidak sama/);
-    expect(calls()).toEqual(["/api/auth/session"]);
+    expect(calls()).toEqual([]);
   });
 
   it("shows a wrong current password and stays signed in", async () => {
@@ -123,9 +133,34 @@ describe("account page", () => {
   it("signs out everywhere only after confirming", async () => {
     const user = await open();
     await user.click(screen.getByRole("button", { name: "Keluar dari semua perangkat" }));
-    expect(calls()).toEqual(["/api/auth/session"]);
+    expect(calls()).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Ya, keluarkan semua" }));
     await vi.waitFor(() => expect(redirect).toHaveBeenCalledOnce());
     expect(calls()).toContain("/api/auth/logout-all");
   });
 });
+
+describe("backup email", () => {
+  it("registers an address with the password, then confirms it with the mailed code", async () => {
+    answer = (url) => {
+      backup = { email: "c@backup.example", verified: url === "/api/bff/me/mfa-email/verify" };
+      return ok();
+    };
+    const user = await open();
+    await user.type(await screen.findByLabelText("Alamat email cadangan"), "c@backup.example");
+    await user.type(screen.getByLabelText("Kata sandi akun"), "kata-sandi-lama");
+    await user.click(screen.getByRole("button", { name: "Kirim kode" }));
+
+    expect(await screen.findByText(/belum diverifikasi/)).toBeTruthy();
+    await user.type(screen.getByLabelText("Kode dari email cadangan"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verifikasi email" }));
+    expect(await screen.findByText(/c@backup\.example · aktif/)).toBeTruthy();
+
+    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(posts.map(([url, init]) => [url, JSON.parse(init?.body as string)])).toEqual([
+      ["/api/bff/me/mfa-email", { email: "c@backup.example", current_password: "kata-sandi-lama" }],
+      ["/api/bff/me/mfa-email/verify", { code: "123456" }],
+    ]);
+  });
+});
+

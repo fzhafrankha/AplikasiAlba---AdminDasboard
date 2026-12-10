@@ -6,7 +6,7 @@ import { assertSameOrigin, callBackend, errorResponse, guarded, relayResponse } 
 import { clearMfaToken, readMfaToken, setTokens } from "@/server/session";
 
 const CODE_PATTERN = new RegExp(`^\\d{${publicConfig.totpCodeLength}}$`);
-const bodySchema = z.object({ code: z.string().regex(CODE_PATTERN) });
+const bodySchema = z.object({ code: z.string().regex(CODE_PATTERN), method: z.literal("email").optional() });
 
 const isoDate = z.string().refine((v) => !Number.isNaN(Date.parse(v)), "invalid date");
 const upstreamSchema = z.object({
@@ -35,7 +35,7 @@ export function POST(req: Request): Promise<Response> {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mfa_token: mfaToken, code: body.data.code }),
+        body: JSON.stringify({ mfa_token: mfaToken, ...body.data }),
       },
       { req },
     );

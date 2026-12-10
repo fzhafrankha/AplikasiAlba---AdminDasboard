@@ -11,6 +11,8 @@ import { errorMessage } from "@/lib/errors";
 import { useSession } from "@/lib/permissions";
 import { useSubmitOnce } from "@/lib/use-submit-once";
 
+import { BackupEmailCard } from "./backup-email-card";
+
 const CARD = "flex flex-col gap-3 rounded-xl p-4 ring-1 ring-foreground/10";
 
 function send(path: string, method: "POST" | "PATCH", body?: unknown): Promise<Response> {
@@ -207,6 +209,7 @@ export function AccountPage(): React.JSX.Element {
       <h1 className="text-2xl font-semibold">Akun saya</h1>
       <ProfileForm />
       <PasswordForm />
+      <BackupEmailCard />
       <SessionsCard />
     </div>
   );

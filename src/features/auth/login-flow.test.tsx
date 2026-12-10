@@ -177,3 +177,30 @@ describe("forgot password link", () => {
     expect(screen.getByRole("link", { name: "Lupa kata sandi?" }).getAttribute("href")).toBe("/forgot-password");
   });
 });
+
+describe("emailed second factor", () => {
+  it("is not offered unless the backend says so", async () => {
+    await toMfaStep(userEvent.setup());
+    expect(screen.queryByRole("button", { name: /email cadangan/ })).toBeNull();
+  });
+
+  it("sends a code on request and verifies it as the email method", async () => {
+    const user = userEvent.setup();
+    handlers["/api/auth/login"] = ok({ mfa_required: true, mfa_setup_required: false, mfa_email_available: true });
+    handlers["/api/auth/mfa/email/send"] = ok({ sent_to: "c***@backup.example" });
+    handlers["/api/auth/mfa/verify"] = ok({ user: { id: "u1", role: "admin" } });
+    render(<LoginForm />);
+    await submitCredentials(user);
+
+    await user.click(await screen.findByRole("button", { name: /Pakai email cadangan/ }));
+    // Nothing is mailed until asked, so a code already in the inbox can still be typed in.
+    expect(callsTo("/api/auth/mfa/email/send")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Kirim kode" }));
+    expect(await screen.findByText(/c\*\*\*@backup\.example/)).toBeTruthy();
+    await user.type(screen.getByLabelText("Kode dari email 6 digit"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verifikasi" }));
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(JSON.parse(callsTo("/api/auth/mfa/verify")[0].body as string)).toEqual({ code: "123456", method: "email" });
+  });
+});
