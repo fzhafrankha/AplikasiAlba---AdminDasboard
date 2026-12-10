@@ -9,6 +9,9 @@
     "binding": "ASSETS"
   },
   "observability": { "enabled": true },
+  // XL Axiata blocks *.workers.dev, so the dashboard is served from the owner's own domain too.
+  "routes": [{ "pattern": "trevora-admin.fzhafran.my.id", "custom_domain": true }],
+  "workers_dev": true,
   // TREVORA_API_BASE_URL is a deliberate placeholder: getServerConfig() rejects any *.invalid host, so a
   // deploy that forgot to set the real backend URL fails loudly instead of calling localhost.
   // Local dev (next dev/start, preview) overrides it from .dev.vars. Set the real URL here before `npm run deploy`.
