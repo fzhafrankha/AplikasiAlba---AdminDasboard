@@ -27,7 +27,7 @@ export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 export const PHOTO_KEY_PREFIX = "public/catalog/";
 // The presign response carries no public URL (only the S3 endpoint URL, which is not public on R2).
 // The public base is the backend's R2_PUBLIC_BASE_URL; inlined at build time like wsBaseUrl.
-export const STORAGE_PUBLIC_BASE_URL = process.env.NEXT_PUBLIC_ALBA_STORAGE_PUBLIC_URL ?? "http://localhost:9000/alba";
+export const STORAGE_PUBLIC_BASE_URL = process.env.NEXT_PUBLIC_TREVORA_STORAGE_PUBLIC_URL ?? "http://localhost:9000/trevora";
 // Forbidden request headers: the browser sets them itself from the body.
 export const BROWSER_MANAGED_HEADERS: ReadonlySet<string> = new Set(["content-length", "host"]);
 

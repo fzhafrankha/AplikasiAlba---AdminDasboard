@@ -1,4 +1,4 @@
-# Alba Admin Dashboard — Design
+# Trevora Admin Dashboard — Design
 
 Tanggal: 2026-12-09. Status: draft, menunggu persetujuan.
 
@@ -6,7 +6,7 @@ Sumber kebenaran API: `/Users/isal/Documents/AplikasiAlba/AplikasiAlba-Backend/d
 
 ## 1. Tujuan dan alasan
 
-Membangun web admin dashboard untuk Traveller Assistant System (Alba). Pemakainya tim admin Alba dengan lima sub-role: `super_admin`, `finance`, `support`, `content`, `ops`. Dashboard menutup seluruh area admin di backend: verifikasi pembayaran, refund, payout, revenue, rekening platform, user, KYC tour guide, jadwal tour, booking, dokumen, support chat, broadcast, katalog (negara/destinasi/tempat/crowd), data visa, settings, dan audit log.
+Membangun web admin dashboard untuk Traveller Assistant System (Trevora). Pemakainya tim admin Trevora dengan lima sub-role: `super_admin`, `finance`, `support`, `content`, `ops`. Dashboard menutup seluruh area admin di backend: verifikasi pembayaran, refund, payout, revenue, rekening platform, user, KYC tour guide, jadwal tour, booking, dokumen, support chat, broadcast, katalog (negara/destinasi/tempat/crowd), data visa, settings, dan audit log.
 
 Alasan (asumsi saya, pemilik belum menjawab langsung): dipakai operasional harian, dengan finance sebagai pemakai paling sibuk karena setiap pembayaran traveller harus diverifikasi admin secara manual. Karena itu alur finance dibangun lebih dulu dan lebih matang.
 
@@ -34,7 +34,7 @@ Anti-goals (gagal walau secara teknis jalan):
 
 ## 3. Batasan
 
-- Stack sudah ditetapkan docs: Next.js dengan BFF. Docs menyebut Vercel, tetapi **pemilik memutuskan (2026-12-09) dashboard di-deploy ke Cloudflare Workers**; backend tetap seperti di docs (Railway), kecuali pemilik menyatakan lain. BFF mengirim header `X-Alba-BFF-Secret`, `X-Alba-Client-IP`, `X-Alba-Client-UA` ke backend; backend hanya mempercayai IP/UA itu bila secret cocok.
+- Stack sudah ditetapkan docs: Next.js dengan BFF. Docs menyebut Vercel, tetapi **pemilik memutuskan (2026-12-09) dashboard di-deploy ke Cloudflare Workers**; backend tetap seperti di docs (Railway), kecuali pemilik menyatakan lain. BFF mengirim header `X-Trevora-BFF-Secret`, `X-Trevora-Client-IP`, `X-Trevora-Client-UA` ke backend; backend hanya mempercayai IP/UA itu bila secret cocok.
 - Backend tidak punya OpenAPI. Tipe response ditulis tangan (zod) dari docs dan diverifikasi ke kode Go.
 - Format response seragam: `{ success, data, meta }` atau `{ success:false, error:{code,message,details} }`. Nominal uang berupa string desimal plus `currency`.
 - Admin hanya mendapat token lewat TOTP. Access token 15 menit, refresh token opaque 30 hari yang berotasi (pemakaian ulang token lama mencabut semua sesi).
@@ -64,7 +64,7 @@ Urutan pengerjaan (dipilih pemilik: opsi 1, bertahap per area):
 - **BFF:** satu route handler catch-all (mis. `/api/bff/[...path]`) yang hanya meneruskan prefix yang diizinkan (daftar putih di config: `auth/*`, `me`, `admin/*`, `uploads/presign`, serta endpoint non-admin yang dipakai admin seperti `bookings/:id/cancel`, `tour-schedules/*`, `chat-rooms*`). Menyisipkan header BFF dan IP/UA klien asli. IP diambil dari `CF-Connecting-IP` (diisi Cloudflare, tidak bisa dipalsukan klien); `x-forwarded-for` tidak dipercaya di produksi dan hanya jadi cadangan saat pengembangan lokal.
 - **Sesi:** access dan refresh token di cookie `httpOnly`, `Secure`, `SameSite=Strict`. `mfa_token` (5 menit) juga di cookie pendek. Refresh otomatis di server, satu permintaan refresh pada satu waktu (single-flight) karena rotasi bersifat sekali pakai. Di Cloudflare Workers (banyak isolate tanpa memori bersama), kunci di memori tidak berlaku lintas instance, dan refresh ganda dengan token lama bisa mencabut semua sesi admin. Pembangun harus memilih mekanisme yang aman lintas instance (mis. kunci terdistribusi, atau refresh hanya di satu titik sebelum token kedaluwarsa) dan mengujinya dengan request paralel. Gagal refresh atau `TOKEN_REVOKED` berarti logout. Request mutasi memeriksa `Origin`.
 - **Config:** satu modul `src/config` untuk URL backend, daftar putih path, ukuran halaman, interval, dan batas. Tidak ada angka literal di komponen. Konfigurasi dipisah: bagian publik (ukuran halaman, interval, nama cookie) statis dan boleh diimpor klien; bagian server (URL backend, secret BFF, daftar putih) divalidasi malas pada request pertama, karena di Workers variabel lingkungan baru tersedia saat runtime, bukan saat build.
-- **Deploy:** Cloudflare Workers memakai adapter `@opennextjs/cloudflare` (menjalankan Next.js asli) + `wrangler` (`wrangler.jsonc`, flag `nodejs_compat`). Secret (`ALBA_BFF_SHARED_SECRET`) lewat `wrangler secret put`, variabel biasa (`ALBA_API_BASE_URL`) lewat `wrangler.jsonc`, lokal lewat `.dev.vars`. Dashboard tidak memakai `middleware.ts`/`proxy.ts` (dukungan Node middleware di adapter masih eksperimental), semua logika sesi ada di route handler. Alternatif yang ditolak: vinext (reimplementasi API Next.js di Vite, direkomendasikan Cloudflare untuk aplikasi baru) karena bukan Next.js asli dan berisiko untuk 20 task yang bergantung pada perilaku Next.js. Origin dashboard (domain Workers atau domain kustom) wajib didaftarkan di `CORS_ALLOWED_ORIGINS` backend untuk WebSocket chat.
+- **Deploy:** Cloudflare Workers memakai adapter `@opennextjs/cloudflare` (menjalankan Next.js asli) + `wrangler` (`wrangler.jsonc`, flag `nodejs_compat`). Secret (`TREVORA_BFF_SHARED_SECRET`) lewat `wrangler secret put`, variabel biasa (`TREVORA_API_BASE_URL`) lewat `wrangler.jsonc`, lokal lewat `.dev.vars`. Dashboard tidak memakai `middleware.ts`/`proxy.ts` (dukungan Node middleware di adapter masih eksperimental), semua logika sesi ada di route handler. Alternatif yang ditolak: vinext (reimplementasi API Next.js di Vite, direkomendasikan Cloudflare untuk aplikasi baru) karena bukan Next.js asli dan berisiko untuk 20 task yang bergantung pada perilaku Next.js. Origin dashboard (domain Workers atau domain kustom) wajib didaftarkan di `CORS_ALLOWED_ORIGINS` backend untuk WebSocket chat.
 - **Tipe dan error:** skema zod per area di folder fitur masing-masing. Tabel pemetaan kode error backend ke pesan Indonesia ada di satu tempat bersama.
 - **Data sensitif:** dibuka lewat tombol eksplisit, cache react-query `gcTime: 0`, response `Cache-Control: no-store`, tidak masuk log.
 - **Uang:** komponen satu-satunya untuk menampilkan nominal, selalu dengan `currency`, tidak pernah memakai `number` untuk menjumlah (string desimal).

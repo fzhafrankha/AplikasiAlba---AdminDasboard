@@ -12,7 +12,7 @@ function sessionOf(adminRoles: string[], permissions: string[]): Response {
   return Response.json({
     success: true,
     data: {
-      user: { id: "u1", name: "Admin", email: "a@alba.test", role: "admin", admin_roles: adminRoles, permissions },
+      user: { id: "u1", name: "Admin", email: "a@trevora.test", role: "admin", admin_roles: adminRoles, permissions },
     },
   });
 }

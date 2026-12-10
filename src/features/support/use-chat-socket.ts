@@ -20,7 +20,7 @@ import { wsBaseProblem } from "./ws-url";
 
 // "connecting": ticket/handshake in flight, or waiting for the next backoff attempt.
 // "closed": gave up (max attempts, dead session, session revoked); reconnect() starts over.
-// "unconfigured": NEXT_PUBLIC_ALBA_WS_URL is unusable on this page (see ws-url.ts). Terminal: no
+// "unconfigured": NEXT_PUBLIC_TREVORA_WS_URL is unusable on this page (see ws-url.ts). Terminal: no
 // ticket is requested, no socket opened, reconnect() does nothing; list polling carries on.
 export type ChatSocketStatus = "connecting" | "open" | "closed" | "unconfigured";
 export type SocketListener = (event: SocketEvent) => void;

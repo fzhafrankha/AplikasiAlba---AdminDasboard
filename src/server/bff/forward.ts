@@ -5,7 +5,7 @@ import { declaredLengthExceeds, readLimited } from "./limited-body";
 import { sanitizeListResponse } from "./sanitize";
 
 const SAFE_METHODS = new Set(["GET", "HEAD"]);
-const CLIENT_HEADER_PREFIX = "x-alba-";
+const CLIENT_HEADER_PREFIX = "x-trevora-";
 // Request headers we pass on from the browser; everything else is dropped.
 const FORWARDED_REQUEST_HEADERS = ["content-type", "idempotency-key"] as const;
 // fetch() already decoded the body, so length/encoding no longer describe it.
@@ -60,12 +60,12 @@ export async function callBackend(
   for (const name of [...headers.keys()]) {
     if (name.startsWith(CLIENT_HEADER_PREFIX)) headers.delete(name);
   }
-  headers.set("X-Alba-BFF-Secret", config.bffSecret);
+  headers.set("X-Trevora-BFF-Secret", config.bffSecret);
   if (opts?.req) {
     const ip = clientIp(opts.req);
-    if (ip) headers.set("X-Alba-Client-IP", ip);
+    if (ip) headers.set("X-Trevora-Client-IP", ip);
     const ua = opts.req.headers.get("user-agent");
-    if (ua) headers.set("X-Alba-Client-UA", ua);
+    if (ua) headers.set("X-Trevora-Client-UA", ua);
   }
   if (opts?.accessToken) headers.set("Authorization", `Bearer ${opts.accessToken}`);
 

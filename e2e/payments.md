@@ -4,7 +4,7 @@ Target: `http://localhost:3000` (`npm run build && npx next start -p 3000`, Obsc
 Accounts, TOTP secrets and the seeded ids (`payments.submittedId`, `payments.bookingId`, `bankAccountId`, `catalog.scheduleId`): `.seed/state.json` (never paste secrets into reports). Login, Obscura prerequisite and the MFA budget
 (5 verify attempts per 5 min per admin, a TOTP code is not reusable within 90 s) are in `e2e/auth.md`. Roles used: `finance` (payments.read + payments.write), `support` (payments.read only), `content` (no payments).
 
-Seed data: exactly 1 `submitted` payment (traveller "Siti Aminah", bank pengirim "Mandiri", Rp 1.500.000, transfer == amount, destination BCA 1234567890 a.n. PT Alba Test) and its booking `awaiting_verification`.
+Seed data: exactly 1 `submitted` payment (traveller "Siti Aminah", bank pengirim "Mandiri", Rp 1.500.000, transfer == amount, destination BCA 1234567890 a.n. PT Trevora Test) and its booking `awaiting_verification`.
 Order: **Flow A** approves the seeded payment. **Flow B** needs a second `submitted` payment (created through the API, section "Create the second payment") and rejects it. Re-running Flow A needs a database reset (`npm run seed` refuses once the booking is `confirmed`).
 Do the `support` check (step 28) after step 22 and before step 25, while Flow B's payment is still `submitted`, then log back in as `finance`. Tip for counting requests: wrap `window.fetch` with `browser_evaluate` (the network log is cumulative per page load).
 
@@ -19,7 +19,7 @@ Do the `support` check (step 28) after step 22 and before step 25, while Flow B'
 | 5 | Navigate `/payments?status=bogus&date_from=oops` | No error; the list shows the payment (unknown status and malformed date are dropped: the request has no `status` and no `date_from`) |
 | 6 | Navigate `/payments?status=paid&date_from=2026-12-01&date_to=2026-12-31` | Both date inputs filled; the request carries `date_from` and `date_to` |
 | 7 | Back to `/payments?status=submitted`, click "Lihat detail" | URL `/payments/<submittedId>`; heading "Detail pembayaran"; "Status: Menunggu verifikasi" |
-| 8 | Read the regions | Region "Data transfer": Tagihan Rp 1.500.000, Nominal ditransfer Rp 1.500.000, Nama pengirim Siti Aminah, Bank pengirim Mandiri, Tanggal transfer (today, `YYYY-MM-DD`). Region "Rekening tujuan": BCA, 1234567890, PT Alba Test, IDR. No red mismatch warning (`browser_snapshot` has no alert) |
+| 8 | Read the regions | Region "Data transfer": Tagihan Rp 1.500.000, Nominal ditransfer Rp 1.500.000, Nama pengirim Siti Aminah, Bank pengirim Mandiri, Tanggal transfer (today, `YYYY-MM-DD`). Region "Rekening tujuan": BCA, 1234567890, PT Trevora Test, IDR. No red mismatch warning (`browser_snapshot` has no alert) |
 | 9 | `document.querySelectorAll('img').length`; network log | `0`; exactly one `GET /api/bff/admin/payments/<id>`; the page HTML contains no `X-Amz-Signature` |
 | 10 | Click "Tampilkan bukti transfer" | A second `GET /api/bff/admin/payments/<id>` (fresh presigned URL), then one `<img alt="Bukti transfer">` (a 1x1 PNG, tiny but present) and a "Sembunyikan" button. Click "Sembunyikan": the image is gone. The page URL never contains the proof URL |
 | 11 | Look at the review section | "Setujui pembayaran" is **disabled**; checkbox "Nominal, nama pengirim, dan tanggal sudah dicocokkan dengan mutasi rekening" unchecked. Tick it: enabled; untick: disabled again. No POST so far |
@@ -36,8 +36,8 @@ Do the `support` check (step 28) after step 22 and before step 25, while Flow B'
 ## Create the second payment (API, needed for Flow B and the mismatch check)
 
 The seed traveller already has an active booking on the seeded schedule (`DUPLICATE_BOOKING` if it books again), so use a second traveller on the same schedule (capacity 3). Do not edit `scripts/seed.mjs`; its calls are the template.
-1. super_admin (MFA via `scripts/totp.mjs` and `.seed/state.json`) creates the traveller: `POST /api/v1/admin/users {"role":"traveller","name":"Budi Santoso","email":"traveller2@alba.test","password":"Alba-Traveller2-2026!"}` -> `201` (`EMAIL_ALREADY_REGISTERED` means it exists: reuse it).
-2. The traveller logs in: `POST /api/v1/auth/login {"identifier":"traveller2@alba.test","password":"..."}` -> `data.tokens.access_token`.
+1. super_admin (MFA via `scripts/totp.mjs` and `.seed/state.json`) creates the traveller: `POST /api/v1/admin/users {"role":"traveller","name":"Budi Santoso","email":"traveller2@trevora.test","password":"Trevora-Traveller2-2026!"}` -> `201` (`EMAIL_ALREADY_REGISTERED` means it exists: reuse it).
+2. The traveller logs in: `POST /api/v1/auth/login {"identifier":"traveller2@trevora.test","password":"..."}` -> `data.tokens.access_token`.
 3. Book the seeded schedule: `POST /api/v1/bookings {"tour_schedule_id": <state.catalog.scheduleId>, "participant_count": 1}` -> `201`, `data.booking.id`.
 4. `POST /api/v1/uploads/presign {"purpose":"payment_proof","content_type":"image/png","size_bytes":<n>}` -> `201` with `data.upload_url` and `data.file_key`; `PUT` the PNG bytes to `upload_url` with `Content-Type: image/png` (the 1x1 PNG base64 constant is in `scripts/seed.mjs`).
 5. `POST /api/v1/bookings/<bookingId>/payment-proofs` with header `Idempotency-Key: <any unique string>` and body `{"bank_account_id": <state.bankAccountId>, "file_key": ..., "sender_name": "Budi Santoso", "sender_bank": "BNI", "transferred_amount": 1499999, "transfer_date": "<today YYYY-MM-DD>"}` -> `201`. The transfer is deliberately 1 rupiah short so this payment also exercises the mismatch warning.

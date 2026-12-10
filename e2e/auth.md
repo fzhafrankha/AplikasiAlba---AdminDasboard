@@ -26,10 +26,10 @@ Obscura keeps ONE cookie jar per host name (`localhost`), shared by ports 3000 a
 | 5 | Type `12ab56`, submit | "Kode harus 6 digit angka", no request to `/api/auth/mfa/verify` |
 | 6 | `ops`: log in, enter `000000` | "Kode salah atau sudah dipakai", field emptied |
 | 7 | `finance`: enter current `totp()` | Lands on `/overview` (login goes to `/`, which redirects) |
-| 8 | `browser_evaluate("document.cookie")` and `browser_storage_state` | `document.cookie` has only `alba_exp`. Storage state: `alba_at` (Path=/, HttpOnly, SameSite=Strict), `alba_rt` (Path=/api/auth, HttpOnly, SameSite=Strict), `alba_exp` (Path=/, not HttpOnly, SameSite=Strict); `Secure` is false on http://localhost by design. (`browser_get_cookies` does not show SameSite; `browser_storage_state` does.) |
-| 9 | Navigate `/login` again while logged in | Redirected to `/overview` (decided by `GET /api/auth/session`, not by `alba_exp`) |
-| 10 | Right after step 7 (within about 60 s: the code is still inside the accepted window and inside the 90 s no-reuse window), clear cookies, log in as `finance` again, enter the same code | "Kode salah atau sudah dipakai", field emptied, `alba_mfa` still set (HttpOnly, Path=/api/auth), no `alba_at`. A wrong attempt costs 1 of the 5 MFA attempts |
-| 11 | Clear cookies; log in as the seeded traveller | "Akun ini tidak memiliki akses ke dasbor admin"; `browser_get_cookies` shows no `alba_at` |
+| 8 | `browser_evaluate("document.cookie")` and `browser_storage_state` | `document.cookie` has only `trevora_exp`. Storage state: `trevora_at` (Path=/, HttpOnly, SameSite=Strict), `trevora_rt` (Path=/api/auth, HttpOnly, SameSite=Strict), `trevora_exp` (Path=/, not HttpOnly, SameSite=Strict); `Secure` is false on http://localhost by design. (`browser_get_cookies` does not show SameSite; `browser_storage_state` does.) |
+| 9 | Navigate `/login` again while logged in | Redirected to `/overview` (decided by `GET /api/auth/session`, not by `trevora_exp`) |
+| 10 | Right after step 7 (within about 60 s: the code is still inside the accepted window and inside the 90 s no-reuse window), clear cookies, log in as `finance` again, enter the same code | "Kode salah atau sudah dipakai", field emptied, `trevora_mfa` still set (HttpOnly, Path=/api/auth), no `trevora_at`. A wrong attempt costs 1 of the 5 MFA attempts |
+| 11 | Clear cookies; log in as the seeded traveller | "Akun ini tidak memiliki akses ke dasbor admin"; `browser_get_cookies` shows no `trevora_at` |
 | 12 | First-time setup: create a fresh admin (log in as super_admin through the backend API, `POST /api/v1/admin/users` with `{role: "admin", admin_roles: ["support"], name, email, password}`), log in | Setup screen with one QR `<svg>` and the secret (read it with `browser_snapshot`); enter `totp(secret)` -> `/overview`; logout, log in again: straight to the code step (no QR) |
 | 13 | Click "Keluar"; then navigate `/overview` | Redirect to `/login`; `browser_get_cookies` empty |
 

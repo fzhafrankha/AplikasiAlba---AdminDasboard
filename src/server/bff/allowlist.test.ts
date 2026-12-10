@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { isAllowed } from "./allowlist";
 
 beforeAll(() => {
-  vi.stubEnv("ALBA_API_BASE_URL", "http://backend.test/api/v1");
-  vi.stubEnv("ALBA_BFF_SHARED_SECRET", "s".repeat(32));
+  vi.stubEnv("TREVORA_API_BASE_URL", "http://backend.test/api/v1");
+  vi.stubEnv("TREVORA_BFF_SHARED_SECRET", "s".repeat(32));
 });
 
 describe("isAllowed", () => {

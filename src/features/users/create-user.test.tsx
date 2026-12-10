@@ -48,7 +48,7 @@ async function openAdminForm(): Promise<ReturnType<typeof userEvent.setup>> {
 
 async function fill(user: ReturnType<typeof userEvent.setup>, password: string): Promise<void> {
   await user.type(screen.getByLabelText("Nama"), "Sari Baru");
-  await user.type(screen.getByLabelText("Email"), "sari.baru@alba.test");
+  await user.type(screen.getByLabelText("Email"), "sari.baru@trevora.test");
   await user.type(screen.getByLabelText("Password"), password);
 }
 
@@ -91,7 +91,7 @@ describe("create account form", () => {
       role: "admin",
       admin_roles: ["support"],
       name: "Sari Baru",
-      email: "sari.baru@alba.test",
+      email: "sari.baru@trevora.test",
       password: VALID_PASSWORD,
     });
     expect(document.body.innerHTML).not.toContain(VALID_PASSWORD);
@@ -119,7 +119,7 @@ describe("create account form", () => {
     await user.selectOptions(role, "tour_guide");
     await user.click(screen.getByRole("button", { name: "Buat akun" }));
     await screen.findByText(/Akun dibuat/);
-    expect(bodyOf(CREATE)).toEqual({ role: "tour_guide", name: "Sari Baru", email: "sari.baru@alba.test", password: VALID_PASSWORD });
+    expect(bodyOf(CREATE)).toEqual({ role: "tour_guide", name: "Sari Baru", email: "sari.baru@trevora.test", password: VALID_PASSWORD });
   });
 
   it("maps EMAIL_ALREADY_REGISTERED and keeps the form open", async () => {

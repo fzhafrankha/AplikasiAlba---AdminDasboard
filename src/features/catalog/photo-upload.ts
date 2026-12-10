@@ -33,7 +33,7 @@ const LOCAL_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]", "::1"
 // `url` binding would accept a localhost URL and the image would be broken for every traveller). Returns
 // an Indonesian problem text or null. `page` is the admin page's own location.
 export function photoBaseProblem(base: string, page: { hostname: string; protocol: string }): string | null {
-  const unusable = "Alamat publik penyimpanan foto belum diatur dengan benar (NEXT_PUBLIC_ALBA_STORAGE_PUBLIC_URL). Foto tidak bisa diunggah; data tetap bisa disimpan tanpa foto.";
+  const unusable = "Alamat publik penyimpanan foto belum diatur dengan benar (NEXT_PUBLIC_TREVORA_STORAGE_PUBLIC_URL). Foto tidak bisa diunggah; data tetap bisa disimpan tanpa foto.";
   let url: URL;
   try {
     url = new URL(base);

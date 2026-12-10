@@ -308,12 +308,12 @@ describe("destinations tab", () => {
   });
 
   it("edit PATCHes only the changed field; the existing photo is shown", async () => {
-    destinations = [{ ...TOKYO, photo_url: "https://cdn.test/alba/public/catalog/a/t.jpg" }];
-    overrides[`GET ${BFF}/destinations/${TOKYO.id}`] = () => ok({ ...TOKYO_DETAIL, photo_url: "https://cdn.test/alba/public/catalog/a/t.jpg" });
+    destinations = [{ ...TOKYO, photo_url: "https://cdn.test/trevora/public/catalog/a/t.jpg" }];
+    overrides[`GET ${BFF}/destinations/${TOKYO.id}`] = () => ok({ ...TOKYO_DETAIL, photo_url: "https://cdn.test/trevora/public/catalog/a/t.jpg" });
     await openTab();
     await userEvent.click(screen.getByRole("button", { name: "Ubah Tokyo" }));
     const score = await screen.findByLabelText("Skor popularitas");
-    expect(screen.getByAltText("Foto saat ini").getAttribute("src")).toBe("https://cdn.test/alba/public/catalog/a/t.jpg");
+    expect(screen.getByAltText("Foto saat ini").getAttribute("src")).toBe("https://cdn.test/trevora/public/catalog/a/t.jpg");
     await userEvent.clear(score);
     await userEvent.type(score, "95");
     await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
@@ -443,7 +443,7 @@ describe("places tab and crowd editor", () => {
     await userEvent.click(screen.getAllByRole("button", { name: "Hapus foto ini" })[0] as HTMLElement);
     await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await screen.findByText("Tempat wisata diperbarui.");
-    expect(bodyOf(`PATCH ${BFF}/admin/tourist-places/${SENSOJI.id}`)).toEqual({ photos: ["https://cdn.test/alba/public/catalog/a/2.jpg"] });
+    expect(bodyOf(`PATCH ${BFF}/admin/tourist-places/${SENSOJI.id}`)).toEqual({ photos: ["https://cdn.test/trevora/public/catalog/a/2.jpg"] });
   });
 
   it("create requires a destination and sends destination_id + name", async () => {

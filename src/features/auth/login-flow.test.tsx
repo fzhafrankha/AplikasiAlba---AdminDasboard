@@ -24,7 +24,7 @@ function callsTo(path: string): RequestInit[] {
 }
 
 const SECRET = "JBSWY3DPEHPK3PXP";
-const OTPAUTH = `otpauth://totp/Alba:a@alba.test?secret=${SECRET}`;
+const OTPAUTH = `otpauth://totp/Trevora:a@trevora.test?secret=${SECRET}`;
 
 beforeEach(() => {
   replace.mockReset();
@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 async function submitCredentials(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  await user.type(screen.getByLabelText("Email atau nomor HP"), "a@alba.test");
+  await user.type(screen.getByLabelText("Email atau nomor HP"), "a@trevora.test");
   await user.type(screen.getByLabelText("Kata sandi"), "pw-123456");
   await user.click(screen.getByRole("button", { name: "Masuk" }));
 }
@@ -67,7 +67,7 @@ describe("login flow", () => {
     expect(container.querySelector("svg")).not.toBeNull();
     // credentials body carries only identifier/password
     expect(JSON.parse(callsTo("/api/auth/login")[0].body as string)).toEqual({
-      identifier: "a@alba.test",
+      identifier: "a@trevora.test",
       password: "pw-123456",
     });
 
@@ -163,7 +163,7 @@ describe("login flow", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
   });
 
-  it("stays on the form when the session check fails (alba_exp is never trusted)", async () => {
+  it("stays on the form when the session check fails (trevora_exp is never trusted)", async () => {
     render(<LoginForm />);
     expect(await screen.findByLabelText("Kata sandi")).toBeTruthy();
     await waitFor(() => expect(callsTo("/api/auth/session")).toHaveLength(1));

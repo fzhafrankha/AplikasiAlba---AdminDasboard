@@ -11,8 +11,8 @@ const ORIGIN = "http://localhost:3000";
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeAll(() => {
-  vi.stubEnv("ALBA_API_BASE_URL", BASE);
-  vi.stubEnv("ALBA_BFF_SHARED_SECRET", SECRET);
+  vi.stubEnv("TREVORA_API_BASE_URL", BASE);
+  vi.stubEnv("TREVORA_BFF_SHARED_SECRET", SECRET);
 });
 
 beforeEach(() => {
@@ -43,12 +43,12 @@ describe("forward", () => {
   it("sets BFF headers itself and drops client-supplied ones", async () => {
     const req = makeReq("admin/payments?status=pending&page=2", {
       headers: {
-        "X-Alba-Client-IP": "6.6.6.6",
-        "X-Alba-BFF-Secret": "forged",
+        "X-Trevora-Client-IP": "6.6.6.6",
+        "X-Trevora-BFF-Secret": "forged",
         "x-forwarded-for": "7.7.7.7",
         "cf-connecting-ip": "1.2.3.4",
         "user-agent": "TestUA/1.0",
-        cookie: "alba_at=abc",
+        cookie: "trevora_at=abc",
         connection: "keep-alive",
       },
     });
@@ -59,9 +59,9 @@ describe("forward", () => {
     const { url, init, headers } = sentRequest();
     expect(url).toBe(`${BASE}/admin/payments?status=pending&page=2`);
     expect(init.method).toBe("GET");
-    expect(headers.get("x-alba-client-ip")).toBe("1.2.3.4");
-    expect(headers.get("x-alba-bff-secret")).toBe(SECRET);
-    expect(headers.get("x-alba-client-ua")).toBe("TestUA/1.0");
+    expect(headers.get("x-trevora-client-ip")).toBe("1.2.3.4");
+    expect(headers.get("x-trevora-bff-secret")).toBe(SECRET);
+    expect(headers.get("x-trevora-client-ua")).toBe("TestUA/1.0");
     expect(headers.get("authorization")).toBe("Bearer tok123");
     expect(headers.get("cookie")).toBeNull();
     expect(headers.get("cf-connecting-ip")).toBeNull();
@@ -73,7 +73,7 @@ describe("forward", () => {
     const req = makeReq("me", { headers: { "x-forwarded-for": "7.7.7.7, 8.8.8.8" } });
     await forward(req, ["me"], null);
     const { headers } = sentRequest();
-    expect(headers.get("x-alba-client-ip")).toBe("7.7.7.7");
+    expect(headers.get("x-trevora-client-ip")).toBe("7.7.7.7");
     expect(headers.get("authorization")).toBeNull();
   });
 
@@ -82,7 +82,7 @@ describe("forward", () => {
       headers: { "x-forwarded-for": "7.7.7.7", "cf-connecting-ip": "1.2.3.4" },
     });
     await forward(req, ["me"], null);
-    expect(sentRequest().headers.get("x-alba-client-ip")).toBe("1.2.3.4");
+    expect(sentRequest().headers.get("x-trevora-client-ip")).toBe("1.2.3.4");
   });
 
   it("forwards method, body, content-type and idempotency-key on same-origin POST", async () => {
@@ -190,16 +190,16 @@ describe("callBackend", () => {
     });
     const res = await callBackend(
       "auth/login",
-      { method: "POST", headers: { "Content-Type": "application/json", "X-Alba-Client-IP": "9.9.9.9" }, body: "{}" },
+      { method: "POST", headers: { "Content-Type": "application/json", "X-Trevora-Client-IP": "9.9.9.9" }, body: "{}" },
       { req },
     );
 
     expect(res.status).toBe(200);
     const { url, headers } = sentRequest();
     expect(url).toBe(`${BASE}/auth/login`);
-    expect(headers.get("x-alba-bff-secret")).toBe(SECRET);
-    expect(headers.get("x-alba-client-ip")).toBe("1.2.3.4");
-    expect(headers.get("x-alba-client-ua")).toBe("UA/2");
+    expect(headers.get("x-trevora-bff-secret")).toBe(SECRET);
+    expect(headers.get("x-trevora-client-ip")).toBe("1.2.3.4");
+    expect(headers.get("x-trevora-client-ua")).toBe("UA/2");
     expect(headers.get("content-type")).toBe("application/json");
     expect(headers.get("authorization")).toBeNull();
   });
@@ -208,8 +208,8 @@ describe("callBackend", () => {
     await callBackend("me", {}, { accessToken: "abc" });
     const { headers } = sentRequest();
     expect(headers.get("authorization")).toBe("Bearer abc");
-    expect(headers.get("x-alba-client-ip")).toBeNull();
-    expect(headers.get("x-alba-bff-secret")).toBe(SECRET);
+    expect(headers.get("x-trevora-client-ip")).toBeNull();
+    expect(headers.get("x-trevora-bff-secret")).toBe(SECRET);
 
     fetchMock.mockClear();
     await callBackend("me", {}, { accessToken: "" });
@@ -235,13 +235,13 @@ describe("forward error guard", () => {
 
   it("returns 500 INTERNAL_ERROR when server config is invalid", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubEnv("ALBA_BFF_SHARED_SECRET", "");
+    vi.stubEnv("TREVORA_BFF_SHARED_SECRET", "");
     vi.resetModules();
     const { forward: freshForward } = await import("./forward");
     const res = await freshForward(makeReq("admin/payments"), ["admin", "payments"], null);
     expect(res.status).toBe(500);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    vi.stubEnv("ALBA_BFF_SHARED_SECRET", SECRET);
+    vi.stubEnv("TREVORA_BFF_SHARED_SECRET", SECRET);
     spy.mockRestore();
   });
 });

@@ -36,7 +36,7 @@ const fetchMock = vi.fn<typeof fetch>();
 function sessionFor(permissions: string[]): Response {
   return Response.json({
     success: true,
-    data: { user: { id: "u1", name: "Tes", email: "t@alba.test", role: "admin", admin_roles: [], permissions } },
+    data: { user: { id: "u1", name: "Tes", email: "t@trevora.test", role: "admin", admin_roles: [], permissions } },
   });
 }
 function serve(permissions: string[]): void {

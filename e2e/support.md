@@ -6,7 +6,7 @@ Browser user: `support` (sub-role `support` holds `support.chat`). A `finance` o
 
 ## Environment
 
-- `NEXT_PUBLIC_ALBA_WS_URL` (new): the browser opens the WebSocket DIRECTLY on the backend (`<url>?ticket=...`, never through the BFF). It is inlined at
+- `NEXT_PUBLIC_TREVORA_WS_URL` (new): the browser opens the WebSocket DIRECTLY on the backend (`<url>?ticket=...`, never through the BFF). It is inlined at
   BUILD time: set it before `npm run build` / `npm run preview`. Default `ws://localhost:8080/api/v1/ws` matches `scripts/dev-backend.sh` (nothing to set locally).
   Production must use `wss://`. The backend checks the `Origin` of the upgrade against `CORS_ALLOWED_ORIGINS` (`http://localhost:3000` and `:8787` are already in it).
 - Chat contents are private conversation data. Do not paste message text, ticket values or attachment URLs (presigned) into reports.

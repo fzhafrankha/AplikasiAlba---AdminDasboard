@@ -55,7 +55,7 @@ describe("detail and activity", () => {
   it("shows the account, last login, bookings (money per currency) and audit trail", async () => {
     mount(TRAVELLER_ID);
     expect(await screen.findByRole("heading", { name: "Tia Traveller" })).toBeTruthy();
-    expect(screen.getByText("traveller@alba.test")).toBeTruthy();
+    expect(screen.getByText("traveller@trevora.test")).toBeTruthy();
     expect(await screen.findByText("Rp 1.500.000")).toBeTruthy();
     expect(screen.getByText("booking.create")).toBeTruthy();
     expect(screen.getByText(/Login terakhir/)).toBeTruthy();

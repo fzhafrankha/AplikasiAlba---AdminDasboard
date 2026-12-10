@@ -32,7 +32,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const { totp } = await import(pathToFileURL(resolve("scripts/totp.mjs")).href);
-const API = process.env.ALBA_API_BASE_URL ?? "http://localhost:8080/api/v1";
+const API = process.env.TREVORA_API_BASE_URL ?? "http://localhost:8080/api/v1";
 const state = JSON.parse(readFileSync(".seed/state.json", "utf8"));
 const RUN = Date.now().toString(36); // unique per run: emails and names carry it
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -65,8 +65,8 @@ async function superToken() {
 }
 
 async function newUser(SUPER, role, tag, name) {
-  const email = `qa.${tag}.${RUN}@alba.test`;
-  const password = `Alba-QA-${RUN}-Pw1!`;
+  const email = `qa.${tag}.${RUN}@trevora.test`;
+  const password = `Trevora-QA-${RUN}-Pw1!`;
   const u = await call("POST", "/admin/users", { token: SUPER, body: { role, name, email, password }, expect: 201 });
   const login = await call("POST", "/auth/login", { body: { identifier: email, password } });
   return { id: u.id, name, email, token: login.tokens.access_token };
@@ -116,7 +116,7 @@ Wrap `window.fetch` with `browser_evaluate` (counter of calls per URL) before th
 |---|--------|----------|
 | 1 | Log in as `ops`, `/overview`, click the guides queue card | Count is at least 2; lands on `/guides?verification_status=pending`; heading "Tour Guide"; filter "Status verifikasi" = "Menunggu review"; table "Daftar tour guide" lists `QA Guide P1 <RUN>` and `QA Guide P2 <RUN>` |
 | 2 | Navigate `/guides` (no param), `/guides?verification_status=bogus`, `/guides?verification_status=` | First two: "Menunggu review"; the empty value: "Semua" (all guides incl. Alex Tanaka `Terverifikasi`, U `Belum mengajukan`, V `Terverifikasi`) |
-| 3 | On `/guides?verification_status=pending` read page text and network log | Exactly one `GET /api/bff/admin/tourguides?verification_status=pending&page=1&per_page=20`; NO request to `/api/bff/admin/tourguides/<id>`; text `5550001111`, `5550001112`, `qa.guide-p1.<RUN>@alba.test` appear nowhere (`document.body.innerText.includes(...)` false); column Rekening shows only the masked `Mandiri ******1111 a.n. QA Guide P1 <RUN>` |
+| 3 | On `/guides?verification_status=pending` read page text and network log | Exactly one `GET /api/bff/admin/tourguides?verification_status=pending&page=1&per_page=20`; NO request to `/api/bff/admin/tourguides/<id>`; text `5550001111`, `5550001112`, `qa.guide-p1.<RUN>@trevora.test` appear nowhere (`document.body.innerText.includes(...)` false); column Rekening shows only the masked `Mandiri ******1111 a.n. QA Guide P1 <RUN>` |
 | 4 | Click "Detail" on P1 | Panel titled "QA Guide P1 <RUN>" (the guide name) with status "Menunggu review", rating, "Komisi" = "Default platform", masked account, button "Tampilkan dokumen KYC dan rekening", helper "Buka dokumen KYC di atas dan periksa sebelum memutuskan."; still no request to `/admin/tourguides/<id>` |
 | 5 | Click "Tampilkan dokumen KYC dan rekening" | One `GET /api/bff/admin/tourguides/<id>`; shows email, a link "Buka dokumen Kartu identitas (tautan sementara)" (`target=_blank`, `rel` has `noopener`), Bank Mandiri / 5550001111 / `QA Guide P1 <RUN>`; "Sembunyikan" hides it again. API check: `GET /admin/audit-logs?action=admin.view_guide_kyc` has one new entry |
 | 6 | Reveal P1, then click "Detail" on P2 | P1's email/bank text disappears at once; P2's panel shows only the reveal button (revealing it shows `5550001112` and nothing of P1) |

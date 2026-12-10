@@ -32,7 +32,7 @@ function parseExpiry(iso: string): number {
   return ms;
 }
 
-// alba_at and alba_exp live as long as the refresh token, not the access token: once the
+// trevora_at and trevora_exp live as long as the refresh token, not the access token: once the
 // access JWT expires the backend must still see it and answer INVALID_TOKEN (which triggers
 // the client refresh); a vanished cookie would give an indistinguishable 401 instead.
 export function setTokens(res: Response, t: TokenPair, req?: Request): void {

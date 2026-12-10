@@ -32,7 +32,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const { totp } = await import(pathToFileURL(resolve("scripts/totp.mjs")).href);
-const API = process.env.ALBA_API_BASE_URL ?? "http://localhost:8080/api/v1";
+const API = process.env.TREVORA_API_BASE_URL ?? "http://localhost:8080/api/v1";
 const state = JSON.parse(readFileSync(".seed/state.json", "utf8"));
 const RUN = Date.now().toString(36); // unique per run: emails, titles and reasons carry it
 const PRICE = 1500000;
@@ -66,8 +66,8 @@ async function superToken() {
 }
 
 async function newUser(SUPER, role, tag, name) {
-  const email = `qa.${tag}.${RUN}@alba.test`;
-  const password = `Alba-QA-${RUN}-Pw1!`;
+  const email = `qa.${tag}.${RUN}@trevora.test`;
+  const password = `Trevora-QA-${RUN}-Pw1!`;
   const u = await call("POST", "/admin/users", { token: SUPER, body: { role, name, email, password }, expect: 201 });
   const login = await call("POST", "/auth/login", { body: { identifier: email, password } });
   return { id: u.id, name, email, token: login.tokens.access_token };
@@ -127,13 +127,13 @@ console.log(JSON.stringify({ run: RUN, guide: guide.name, scheduleId: sc.id, tit
 
 ## Time travel (needs extra time; LOCAL dev DB only)
 
-Dev DB as configured by `scripts/dev-backend.sh` (`DATABASE_URL=mysql://alba:alba@127.0.0.1:3306/alba`): host `127.0.0.1`, port `3306`, user `alba`, password `alba`, database `alba`. These statements are for the local dev database only.
+Dev DB as configured by `scripts/dev-backend.sh` (`DATABASE_URL=mysql://trevora:trevora@127.0.0.1:3306/trevora`): host `127.0.0.1`, port `3306`, user `trevora`, password `trevora`, database `trevora`. These statements are for the local dev database only.
 Replace `<RUN>` and `<scheduleId>` with the values the script printed.
 
 1. SELECT first, it must return exactly ONE row (your throwaway schedule, status `published`, `starts_at` about 20 days ahead); if not, stop:
-   `mysql -h127.0.0.1 -P3306 -ualba -palba alba -e "SELECT id, title, status, starts_at, ends_at FROM tour_schedules WHERE title = 'QA Payout Tour <RUN>' AND id = '<scheduleId>';"`
+   `mysql -h127.0.0.1 -P3306 -utrevora -ptrevora trevora -e "SELECT id, title, status, starts_at, ends_at FROM tour_schedules WHERE title = 'QA Payout Tour <RUN>' AND id = '<scheduleId>';"`
 2. Then, and only then, move that one schedule into the past (UTC, so the time zone of the DB session does not matter); it must report 1 row affected:
-   `mysql -h127.0.0.1 -P3306 -ualba -palba alba -e "UPDATE tour_schedules SET starts_at = UTC_TIMESTAMP() - INTERVAL 3 DAY, ends_at = UTC_TIMESTAMP() - INTERVAL 2 DAY WHERE id = '<scheduleId>' AND title = 'QA Payout Tour <RUN>' LIMIT 1;"`
+   `mysql -h127.0.0.1 -P3306 -utrevora -ptrevora trevora -e "UPDATE tour_schedules SET starts_at = UTC_TIMESTAMP() - INTERVAL 3 DAY, ends_at = UTC_TIMESTAMP() - INTERVAL 2 DAY WHERE id = '<scheduleId>' AND title = 'QA Payout Tour <RUN>' LIMIT 1;"`
 3. Wait for the next quarter hour (job `booking-complete-tours`, `*/15`, up to 15 minutes). Verify: `GET /admin/payouts/available` (any admin token with `payouts.write`, e.g. super_admin) contains a row with `guide_name` "QA Guide <RUN>", `currency` "IDR", `earnings_count` 1 and `amount` = Rp 1.500.000 minus the commission. Until it appears, steps 2-14 are BLOCKED(waiting), not failed.
 
 No restore statement is needed: the schedule, booking, payment, earning and payouts are all throwaway rows of this run. Do not run the UPDATE against any other schedule.

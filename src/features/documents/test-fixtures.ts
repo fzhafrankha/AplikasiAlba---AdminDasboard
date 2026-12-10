@@ -49,5 +49,5 @@ export const DOC_REJECTED = backendDocument({
 // GET /admin/documents/{id} (and the PATCH review response) add the presigned file_url.
 export const withFileUrl = (doc: Json, token: string): Json => ({
   ...doc,
-  file_url: `http://localhost:9000/alba/private/documents/x/${String(doc.id)}.bin?X-Amz-Signature=${token}`,
+  file_url: `http://localhost:9000/trevora/private/documents/x/${String(doc.id)}.bin?X-Amz-Signature=${token}`,
 });

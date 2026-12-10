@@ -9,8 +9,8 @@ const ORIGIN = "http://localhost:3000";
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeAll(() => {
-  vi.stubEnv("ALBA_API_BASE_URL", BASE);
-  vi.stubEnv("ALBA_BFF_SHARED_SECRET", "s".repeat(32));
+  vi.stubEnv("TREVORA_API_BASE_URL", BASE);
+  vi.stubEnv("TREVORA_BFF_SHARED_SECRET", "s".repeat(32));
 });
 beforeEach(() => {
   fetchMock.mockReset();
@@ -40,10 +40,10 @@ const tokens = {
   refresh_token_expires_at: new Date(Date.now() + 7 * 86400_000).toISOString(),
   token_type: "Bearer",
 };
-const credentials = { identifier: "a@alba.test", password: "pw-123456" };
+const credentials = { identifier: "a@trevora.test", password: "pw-123456" };
 
 describe("POST /api/auth/login", () => {
-  it("stores mfa_token only in the alba_mfa cookie and returns just the flags", async () => {
+  it("stores mfa_token only in the trevora_mfa cookie and returns just the flags", async () => {
     fetchMock.mockResolvedValue(
       Response.json({
         success: true,
@@ -60,7 +60,7 @@ describe("POST /api/auth/login", () => {
 
     const set = res.headers.getSetCookie();
     expect(set).toHaveLength(1);
-    expect(set[0]).toContain(`alba_mfa=${MFA_SECRET_TOKEN}`);
+    expect(set[0]).toContain(`trevora_mfa=${MFA_SECRET_TOKEN}`);
     expect(set[0]).toContain("Path=/api/auth");
     expect(set[0]).toContain("Max-Age=300");
     expect(set[0]).toContain("HttpOnly");
@@ -138,9 +138,9 @@ describe("POST /api/auth/login", () => {
 
 describe("POST /api/auth/mfa/setup", () => {
   it("sends the cookie's mfa_token to the backend and returns secret + otpauth_url", async () => {
-    const data = { secret: "JBSWY3DPEHPK3PXP", otpauth_url: "otpauth://totp/Alba:a?secret=JBSWY3DPEHPK3PXP" };
+    const data = { secret: "JBSWY3DPEHPK3PXP", otpauth_url: "otpauth://totp/Trevora:a?secret=JBSWY3DPEHPK3PXP" };
     fetchMock.mockResolvedValue(Response.json({ success: true, data }));
-    const res = await setup(post("/api/auth/mfa/setup", {}, { cookie: `alba_mfa=${MFA_SECRET_TOKEN}` }));
+    const res = await setup(post("/api/auth/mfa/setup", {}, { cookie: `trevora_mfa=${MFA_SECRET_TOKEN}` }));
 
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
@@ -160,23 +160,23 @@ describe("POST /api/auth/mfa/setup", () => {
 
   it("relays backend errors; a dead mfa_token also clears the cookie", async () => {
     fetchMock.mockResolvedValueOnce(backendError(409, "MFA_ALREADY_ENABLED"));
-    const a = await setup(post("/api/auth/mfa/setup", {}, { cookie: `alba_mfa=${MFA_SECRET_TOKEN}` }));
+    const a = await setup(post("/api/auth/mfa/setup", {}, { cookie: `trevora_mfa=${MFA_SECRET_TOKEN}` }));
     expect(a.status).toBe(409);
     expect(a.headers.get("cache-control")).toBe("no-store");
     expect(a.headers.getSetCookie()).toHaveLength(0);
 
     fetchMock.mockResolvedValueOnce(backendError(401, "INVALID_MFA_TOKEN"));
-    const b = await setup(post("/api/auth/mfa/setup", {}, { cookie: `alba_mfa=${MFA_SECRET_TOKEN}` }));
+    const b = await setup(post("/api/auth/mfa/setup", {}, { cookie: `trevora_mfa=${MFA_SECRET_TOKEN}` }));
     expect(b.status).toBe(401);
     const set = b.headers.getSetCookie();
     expect(set).toHaveLength(1);
-    expect(set[0]).toContain("alba_mfa=;");
+    expect(set[0]).toContain("trevora_mfa=;");
     expect(set[0]).toContain("Max-Age=0");
     expect(set[0]).toContain("Path=/api/auth");
   });
 
   it("rejects a foreign Origin with 403 no-store", async () => {
-    const res = await setup(post("/api/auth/mfa/setup", {}, { cookie: "alba_mfa=T", origin: "http://evil.test" }));
+    const res = await setup(post("/api/auth/mfa/setup", {}, { cookie: "trevora_mfa=T", origin: "http://evil.test" }));
     expect(res.status).toBe(403);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(fetchMock).not.toHaveBeenCalled();
@@ -184,10 +184,10 @@ describe("POST /api/auth/mfa/setup", () => {
 });
 
 describe("POST /api/auth/mfa/verify", () => {
-  const cookie = `alba_mfa=${MFA_SECRET_TOKEN}`;
-  const admin = { id: "u1", role: "admin", email: "a@alba.test" };
+  const cookie = `trevora_mfa=${MFA_SECRET_TOKEN}`;
+  const admin = { id: "u1", role: "admin", email: "a@trevora.test" };
 
-  it("sets token cookies, clears alba_mfa and returns only the user", async () => {
+  it("sets token cookies, clears trevora_mfa and returns only the user", async () => {
     fetchMock.mockResolvedValue(Response.json({ success: true, data: { user: admin, tokens } }));
     const res = await verify(post("/api/auth/mfa/verify", { code: "123456" }, { cookie }));
 
@@ -201,10 +201,10 @@ describe("POST /api/auth/mfa/verify", () => {
 
     const set = res.headers.getSetCookie();
     expect(set).toHaveLength(4);
-    expect(set.some((c) => c.startsWith("alba_at=NEW-ACCESS") && c.includes("HttpOnly"))).toBe(true);
-    expect(set.some((c) => c.startsWith("alba_rt=NEW-REFRESH") && c.includes("Path=/api/auth"))).toBe(true);
-    expect(set.some((c) => c.startsWith("alba_exp="))).toBe(true);
-    const mfa = set.find((c) => c.startsWith("alba_mfa="));
+    expect(set.some((c) => c.startsWith("trevora_at=NEW-ACCESS") && c.includes("HttpOnly"))).toBe(true);
+    expect(set.some((c) => c.startsWith("trevora_rt=NEW-REFRESH") && c.includes("Path=/api/auth"))).toBe(true);
+    expect(set.some((c) => c.startsWith("trevora_exp="))).toBe(true);
+    const mfa = set.find((c) => c.startsWith("trevora_mfa="));
     expect(mfa).toContain("Max-Age=0");
     expect(mfa).toContain("Path=/api/auth");
 
@@ -221,7 +221,7 @@ describe("POST /api/auth/mfa/verify", () => {
     expect(res.status).toBe(403);
     expect((await res.json()).error.code).toBe("NOT_ADMIN");
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(res.headers.getSetCookie().some((c) => c.startsWith("alba_at=") || c.startsWith("alba_rt="))).toBe(false);
+    expect(res.headers.getSetCookie().some((c) => c.startsWith("trevora_at=") || c.startsWith("trevora_rt="))).toBe(false);
   });
 
   it("rejects non-6-digit codes with 422 before any backend call", async () => {

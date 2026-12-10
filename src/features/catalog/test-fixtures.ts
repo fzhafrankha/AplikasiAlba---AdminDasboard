@@ -47,7 +47,7 @@ export const SENSOJI = {
   destination_id: TOKYO.id,
   name: "Senso-ji",
   category: "temple",
-  photo: "https://cdn.test/alba/public/catalog/a/1.jpg",
+  photo: "https://cdn.test/trevora/public/catalog/a/1.jpg",
   rating: "4.5",
   latitude: "35.7148",
   longitude: "139.7967",
@@ -62,7 +62,7 @@ const crowdTodayEmpty = crowdUnavailable;
 export const SENSOJI_DETAIL = {
   ...SENSOJI,
   description: null,
-  photos: ["https://cdn.test/alba/public/catalog/a/1.jpg", "https://cdn.test/alba/public/catalog/a/2.jpg"],
+  photos: ["https://cdn.test/trevora/public/catalog/a/1.jpg", "https://cdn.test/trevora/public/catalog/a/2.jpg"],
   address: null,
   opening_hours: null,
   website: null,
@@ -77,7 +77,7 @@ export const UENO_DETAIL = { ...SENSOJI_DETAIL, ...UENO, photos: [], estimated_c
 export const PHOTO_KEY = "public/catalog/admin-1/6f1d1c52-0000-4000-8000-000000000001.png";
 export const PRESIGN = {
   file_key: PHOTO_KEY,
-  upload_url: `http://localhost:9000/alba/${PHOTO_KEY}?X-Amz-Signature=sig`,
+  upload_url: `http://localhost:9000/trevora/${PHOTO_KEY}?X-Amz-Signature=sig`,
   method: "PUT",
   headers: { "Content-Type": "image/png", "Content-Length": "4" },
   expires_at: "2026-12-09T13:00:00Z",

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Local backend for dashboard testing: SeaweedFS S3 (:9000) + Alba API (:8080).
+# Local backend for dashboard testing: SeaweedFS S3 (:9000) + Trevora API (:8080).
 # MySQL (:3306) and Redis (:6379) come from DBngin and must already be running (never touched here).
 #   scripts/dev-backend.sh start|stop|status
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SEED="${ALBA_SEED_DIR:-$ROOT/.seed}"
-BACKEND_DIR="${ALBA_BACKEND_DIR:-$ROOT/../AplikasiAlba-Backend}"
+SEED="${TREVORA_SEED_DIR:-$ROOT/.seed}"
+BACKEND_DIR="${TREVORA_BACKEND_DIR:-$ROOT/../AplikasiAlba-Backend}"
 MYSQL_BIN="${MYSQL_BIN:-$(brew --prefix mysql-client@8.4 2>/dev/null)/bin/mysql}"
 MYSQL_ADMIN=(-h127.0.0.1 -P3306 -uroot ${MYSQL_ROOT_PASSWORD:+-p"$MYSQL_ROOT_PASSWORD"})
 S3_URL=http://localhost:9000
@@ -44,15 +44,15 @@ ensure_secrets() {
     [[ -n "$(envval "$k" "$f")" ]] || echo "$k=$(rand "$n")" >>"$f"
   done
   # BFF secret: shell env > .dev.vars > generate (and write .dev.vars for the dashboard)
-  local bff="${ALBA_BFF_SHARED_SECRET:-$(envval ALBA_BFF_SHARED_SECRET "$ROOT/.dev.vars")}"
+  local bff="${TREVORA_BFF_SHARED_SECRET:-$(envval TREVORA_BFF_SHARED_SECRET "$ROOT/.dev.vars")}"
   if [[ -z "$bff" ]]; then
     bff="$(rand 48)"
-    if [[ -f "$ROOT/.dev.vars" ]] && grep -q '^ALBA_BFF_SHARED_SECRET=' "$ROOT/.dev.vars"; then
-      sed -i '' "s|^ALBA_BFF_SHARED_SECRET=.*|ALBA_BFF_SHARED_SECRET=$bff|" "$ROOT/.dev.vars"
+    if [[ -f "$ROOT/.dev.vars" ]] && grep -q '^TREVORA_BFF_SHARED_SECRET=' "$ROOT/.dev.vars"; then
+      sed -i '' "s|^TREVORA_BFF_SHARED_SECRET=.*|TREVORA_BFF_SHARED_SECRET=$bff|" "$ROOT/.dev.vars"
     else
-      printf 'ALBA_BFF_SHARED_SECRET=%s\n' "$bff" >>"$ROOT/.dev.vars"
+      printf 'TREVORA_BFF_SHARED_SECRET=%s\n' "$bff" >>"$ROOT/.dev.vars"
     fi
-    grep -q '^ALBA_API_BASE_URL=' "$ROOT/.dev.vars" || echo "ALBA_API_BASE_URL=$API_URL/api/v1" >>"$ROOT/.dev.vars"
+    grep -q '^TREVORA_API_BASE_URL=' "$ROOT/.dev.vars" || echo "TREVORA_API_BASE_URL=$API_URL/api/v1" >>"$ROOT/.dev.vars"
   fi
   sed -i '' '/^BFF_SHARED_SECRET=/d' "$f"
   echo "BFF_SHARED_SECRET=$bff" >>"$f"
@@ -64,17 +64,17 @@ load_env() {
   . "$SEED/backend.env"
   set +a
   export APP_ENV=development PORT=8080 PUBLIC_BASE_URL=$API_URL
-  export DATABASE_URL='mysql://alba:alba@127.0.0.1:3306/alba'
+  export DATABASE_URL='mysql://trevora:trevora@127.0.0.1:3306/trevora'
   export REDIS_URL='redis://127.0.0.1:6379/0'
   export MIGRATE_ON_START=true RUN_JOBS=true
-  export CORS_ALLOWED_ORIGINS='http://localhost:3000,http://localhost:8787'
-  export SMTP_USERNAME= SMTP_PASSWORD= EMAIL_FROM='Alba <dev@alba.test>'
-  export R2_ACCESS_KEY_ID=dev R2_SECRET_ACCESS_KEY=dev R2_BUCKET_NAME=alba
-  export R2_ENDPOINT=$S3_URL R2_PUBLIC_BASE_URL=$S3_URL/alba
+  export CORS_ALLOWED_ORIGINS='http://localhost:3000,http://localhost:8787,http://localhost:5555'
+  export SMTP_USERNAME= SMTP_PASSWORD= EMAIL_FROM='Trevora <dev@trevora.test>'
+  export R2_ACCESS_KEY_ID=dev R2_SECRET_ACCESS_KEY=dev R2_BUCKET_NAME=trevora
+  export R2_ENDPOINT=$S3_URL R2_PUBLIC_BASE_URL=$S3_URL/trevora
 }
 
 start() {
-  [[ -d "$BACKEND_DIR" ]] || { echo "backend not found: $BACKEND_DIR (set ALBA_BACKEND_DIR)" >&2; exit 1; }
+  [[ -d "$BACKEND_DIR" ]] || { echo "backend not found: $BACKEND_DIR (set TREVORA_BACKEND_DIR)" >&2; exit 1; }
   port_open 3306 || { echo "MySQL not running on 127.0.0.1:3306. Start the MySQL engine in DBngin first." >&2; exit 1; }
   port_open 6379 || { echo "Redis not running on 127.0.0.1:6379. Start the Redis engine in DBngin first." >&2; exit 1; }
   [[ -x "$MYSQL_BIN" ]] || { echo "mysql client missing: brew install mysql-client@8.4" >&2; exit 1; }
@@ -85,11 +85,11 @@ start() {
 
   # MySQL: database + user (idempotent, never drops).
   "$MYSQL_BIN" "${MYSQL_ADMIN[@]}" -e "
-    CREATE DATABASE IF NOT EXISTS alba CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-    CREATE USER IF NOT EXISTS 'alba'@'%' IDENTIFIED BY 'alba';
-    CREATE USER IF NOT EXISTS 'alba'@'localhost' IDENTIFIED BY 'alba';
-    GRANT ALL PRIVILEGES ON alba.* TO 'alba'@'%';
-    GRANT ALL PRIVILEGES ON alba.* TO 'alba'@'localhost';" \
+    CREATE DATABASE IF NOT EXISTS trevora CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    CREATE USER IF NOT EXISTS 'trevora'@'%' IDENTIFIED BY 'trevora';
+    CREATE USER IF NOT EXISTS 'trevora'@'localhost' IDENTIFIED BY 'trevora';
+    GRANT ALL PRIVILEGES ON trevora.* TO 'trevora'@'%';
+    GRANT ALL PRIVILEGES ON trevora.* TO 'trevora'@'localhost';" \
     || { echo "cannot reach MySQL as root (set MYSQL_ROOT_PASSWORD if root has a password)" >&2; exit 1; }
 
   # SeaweedFS S3. Volume server moved off :8080 (the API's port).
@@ -104,11 +104,11 @@ start() {
   port_open 9000 || { echo "SeaweedFS S3 did not start; see $SEED/seaweed.log" >&2; exit 1; }
   # Bucket creation can race the volume layout warming up: retry until 200.
   for _ in $(seq 40); do
-    code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT "$S3_URL/alba" || true)
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT "$S3_URL/trevora" || true)
     [[ "$code" == 200 || "$code" == 409 ]] && break
     sleep 0.5
   done
-  [[ "$code" == 200 || "$code" == 409 ]] || { echo "bucket alba not created (last HTTP $code)" >&2; exit 1; }
+  [[ "$code" == 200 || "$code" == 409 ]] || { echo "bucket trevora not created (last HTTP $code)" >&2; exit 1; }
 
   # Backend: build into .seed (nothing written to the backend repo), migrate, run.
   (cd "$BACKEND_DIR" && go build -o "$SEED/api" ./cmd/api && go build -o "$SEED/migrate" ./cmd/migrate)

@@ -501,7 +501,7 @@ describe("unconfigured realtime (I-2)", () => {
     Object.defineProperty(publicConfig, "wsBaseUrl", { value: original, configurable: true, writable: true });
   });
 
-  it("names NEXT_PUBLIC_ALBA_WS_URL, has no reconnect button, never asks for a ticket and keeps polling", async () => {
+  it("names NEXT_PUBLIC_TREVORA_WS_URL, has no reconnect button, never asks for a ticket and keeps polling", async () => {
     Object.defineProperty(publicConfig, "wsBaseUrl", { value: "ws://localhost:8080/api/v1/ws", configurable: true, writable: true });
     vi.stubGlobal("location", { hostname: "admin.example.com", protocol: "https:" });
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -510,7 +510,7 @@ describe("unconfigured realtime (I-2)", () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
     expect(screen.getByText("Chat realtime tidak dikonfigurasi")).toBeTruthy();
-    expect(screen.getByText(/NEXT_PUBLIC_ALBA_WS_URL/)).toBeTruthy();
+    expect(screen.getByText(/NEXT_PUBLIC_TREVORA_WS_URL/)).toBeTruthy();
     expect(screen.queryByText("Koneksi terputus")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sambungkan ulang" })).toBeNull();
     expect(ticketN).toBe(0);

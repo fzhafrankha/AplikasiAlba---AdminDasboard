@@ -15,7 +15,7 @@
 
 What works: `browser_navigate` to localhost, `browser_fill_form` + `submit_selector`, `browser_evaluate` (promises awaited),
 `browser_get_cookies` (shows HttpOnly, no SameSite), `browser_storage_state` (shows HttpOnly and SameSite), `browser_set_cookie` with
-`http_only: true` and a path (overwrites the HttpOnly `alba_at` / `alba_rt`: session-expiry scenarios can be run in the browser),
+`http_only: true` and a path (overwrites the HttpOnly `trevora_at` / `trevora_rt`: session-expiry scenarios can be run in the browser),
 `browser_clear_cookies`, `browser_markdown` / `browser_links` (good for sidebar and link assertions), `browser_screenshot`.
 
 Limitations and workarounds:

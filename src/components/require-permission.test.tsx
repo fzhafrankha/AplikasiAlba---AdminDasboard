@@ -17,7 +17,7 @@ function Child(): React.JSX.Element {
 function session(permissions: string[]): Response {
   return Response.json({
     success: true,
-    data: { user: { id: "u1", name: "A", email: "a@alba.test", role: "admin", admin_roles: ["finance"], permissions } },
+    data: { user: { id: "u1", name: "A", email: "a@trevora.test", role: "admin", admin_roles: ["finance"], permissions } },
   });
 }
 

@@ -5,7 +5,7 @@ import { PHOTO_MAX_BYTES, STORAGE_PUBLIC_BASE_URL } from "./constants";
 import { catalogPhotoUrl, PhotoUploadError, uploadCatalogPhoto, validatePhotoFile } from "./photo-upload";
 
 const KEY = "public/catalog/admin-1/6f1d1c52-0000-4000-8000-000000000001.png";
-const UPLOAD_URL = `http://localhost:9000/alba/${KEY}?X-Amz-Signature=sig`;
+const UPLOAD_URL = `http://localhost:9000/trevora/${KEY}?X-Amz-Signature=sig`;
 const fetchMock = vi.fn<typeof fetch>();
 
 function presignOk(overrides: Record<string, unknown> = {}): Response {

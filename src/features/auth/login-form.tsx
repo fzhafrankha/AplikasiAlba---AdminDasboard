@@ -37,7 +37,7 @@ export function LoginForm(): React.JSX.Element {
     formState: { errors, isSubmitting },
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { identifier: "", password: "" } });
 
-  // alba_exp outlives the access token by design, so only the server can say "logged in".
+  // trevora_exp outlives the access token by design, so only the server can say "logged in".
   useEffect(() => {
     const controller = new AbortController();
     fetch(SESSION_URL, { credentials: "same-origin", signal: controller.signal })
@@ -79,7 +79,7 @@ export function LoginForm(): React.JSX.Element {
       <CardHeader>
         <CardTitle>{step.kind === "credentials" ? "Masuk" : "Verifikasi dua langkah"}</CardTitle>
         <CardDescription>
-          {step.kind === "credentials" ? "Dasbor admin Alba" : "Masukkan kode dari aplikasi autentikator Anda."}
+          {step.kind === "credentials" ? "Dasbor admin Trevora" : "Masukkan kode dari aplikasi autentikator Anda."}
         </CardDescription>
       </CardHeader>
       <CardContent>

@@ -37,7 +37,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const { totp } = await import(pathToFileURL(join(process.cwd(), "scripts/totp.mjs")).href);
-const API = process.env.ALBA_API_BASE_URL ?? "http://localhost:8080/api/v1";
+const API = process.env.TREVORA_API_BASE_URL ?? "http://localhost:8080/api/v1";
 const state = JSON.parse(readFileSync(join(process.cwd(), ".seed/state.json"), "utf8"));
 const RUN = Date.now().toString(36);
 const PRICE = 1500000;

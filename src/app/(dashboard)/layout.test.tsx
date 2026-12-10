@@ -33,7 +33,7 @@ const CONTENT = ["catalog.write", "visa.read", "visa.write", "schedules.read"];
 function session(name: string, roles: string[], permissions: string[]): Response {
   return Response.json({
     success: true,
-    data: { user: { id: "u1", name, email: "a@alba.test", role: "admin", admin_roles: roles, permissions } },
+    data: { user: { id: "u1", name, email: "a@trevora.test", role: "admin", admin_roles: roles, permissions } },
   });
 }
 

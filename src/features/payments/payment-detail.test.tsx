@@ -72,7 +72,7 @@ describe("detail layout", () => {
     const dest = screen.getByRole("region", { name: "Rekening tujuan" });
     expect(within(dest).getByText("BCA")).toBeTruthy();
     expect(within(dest).getByText("1234567890")).toBeTruthy();
-    expect(within(dest).getByText("PT Alba Test")).toBeTruthy();
+    expect(within(dest).getByText("PT Trevora Test")).toBeTruthy();
   });
 
   it("renders large precise amounts exactly", async () => {

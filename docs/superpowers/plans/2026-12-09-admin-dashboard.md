@@ -1,10 +1,10 @@
-# Alba Admin Dashboard Implementation Plan
+# Trevora Admin Dashboard Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Web admin dashboard Alba yang mencakup semua endpoint admin backend, dengan login password + TOTP, RBAC per sub-role, dan diuji di browser terhadap backend lokal.
+**Goal:** Web admin dashboard Trevora yang mencakup semua endpoint admin backend, dengan login password + TOTP, RBAC per sub-role, dan diuji di browser terhadap backend lokal.
 
-**Architecture:** Next.js App Router. Browser hanya bicara dengan route handler Next.js (BFF), yang menyimpan token di cookie httpOnly dan meneruskan request ke backend Go dengan header `X-Alba-BFF-Secret`, `X-Alba-Client-IP`, `X-Alba-Client-UA`. Tiap area adalah folder fitur sendiri (`src/features/<area>`) yang didaftarkan lewat manifest, sehingga agen paralel tidak berebut file.
+**Architecture:** Next.js App Router. Browser hanya bicara dengan route handler Next.js (BFF), yang menyimpan token di cookie httpOnly dan meneruskan request ke backend Go dengan header `X-Trevora-BFF-Secret`, `X-Trevora-Client-IP`, `X-Trevora-Client-UA`. Tiap area adalah folder fitur sendiri (`src/features/<area>`) yang didaftarkan lewat manifest, sehingga agen paralel tidak berebut file.
 
 **Tech Stack:** Next.js (stabil terbaru), TypeScript strict, Tailwind, shadcn/ui, TanStack Query, react-hook-form + zod, decimal.js, Vitest + Testing Library, Obscura (browser uji, tool `mcp__obscura__*`), deploy Cloudflare Workers lewat `@opennextjs/cloudflare` + `wrangler` (keputusan pemilik 2026-12-09).
 
@@ -12,9 +12,9 @@
 
 ## Global Constraints
 
-- Token access/refresh tidak boleh terbaca JavaScript browser. Cookie: `httpOnly`, `Secure` (kecuali `http://localhost`), `SameSite=Strict`. Satu-satunya cookie yang terbaca JS adalah `alba_exp` (epoch detik kedaluwarsa access token, tanpa token).
+- Token access/refresh tidak boleh terbaca JavaScript browser. Cookie: `httpOnly`, `Secure` (kecuali `http://localhost`), `SameSite=Strict`. Satu-satunya cookie yang terbaca JS adalah `trevora_exp` (epoch detik kedaluwarsa access token, tanpa token).
 - BFF hanya meneruskan path dalam daftar putih `getServerConfig().bffAllowlist`. Request non-GET wajib lolos pemeriksaan `Origin`. Semua response BFF membawa `Cache-Control: no-store`.
-- Header `X-Alba-*` dari klien dibuang; BFF yang mengisinya (IP dari `CF-Connecting-IP`; `x-forwarded-for` hanya cadangan saat pengembangan lokal, tidak dipercaya bila `CF-Connecting-IP` ada).
+- Header `X-Trevora-*` dari klien dibuang; BFF yang mengisinya (IP dari `CF-Connecting-IP`; `x-forwarded-for` hanya cadangan saat pengembangan lokal, tidak dipercaya bila `CF-Connecting-IP` ada).
 - Backend: access token 15 menit, refresh token 30 hari berotasi sekali pakai; pemakaian ulang mencabut semua sesi. Access token kedaluwarsa = `401 INVALID_TOKEN`; sesi dicabut = `401 TOKEN_REVOKED`.
 - Rate limit backend 300 request/menit per user; login 10/15 menit; MFA 5/5 menit. Tidak ada polling lebih rapat dari `publicConfig.pollIntervalMs` (default 30000).
 - Pagination: `?page=1&per_page=20`, maksimum `per_page=100`. Response `{ success, data, meta }` atau `{ success:false, error:{ code, message, details } }`.
@@ -69,13 +69,13 @@ Mesin ini tidak punya Docker (pemilik melarang memasangnya: terlalu berat), MySQ
 **Interfaces:**
 - Produces: `totp(secretBase32: string, nowMs?: number): string` di `scripts/totp.mjs` (RFC 6238, SHA-1, 6 digit, langkah 30 detik).
 - Produces: `.seed/state.json` = `{ admins: Record<"super_admin"|"finance"|"support"|"content"|"ops", { email: string, password: string, totpSecret: string }>, traveller: { email, password, id }, guide: { email, password, id }, payments: { submittedId: string, bookingId: string }, bankAccountId: string }`.
-- `scripts/dev-backend.sh start|stop|status`: backend di `http://localhost:8080`, `CORS_ALLOWED_ORIGINS=http://localhost:3000`, `BFF_SHARED_SECRET` sama dengan `ALBA_BFF_SHARED_SECRET` dashboard.
+- `scripts/dev-backend.sh start|stop|status`: backend di `http://localhost:8080`, `CORS_ALLOWED_ORIGINS=http://localhost:3000`, `BFF_SHARED_SECRET` sama dengan `TREVORA_BFF_SHARED_SECRET` dashboard.
 
 - [ ] **Step 1: Tes TOTP.** `scripts/totp.test.mjs` (`node --test`): `totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59000)` sama dengan `"287082"` (vektor RFC 6238, 8 digit `94287082`, ambil 6 digit terakhir).
 - [ ] **Step 2: Jalankan, harus gagal** (`node --test scripts/`): modul belum ada.
 - [ ] **Step 3: Implementasi `totp`** dengan `node:crypto` (HMAC-SHA1, dynamic truncation), tanpa dependensi.
 - [ ] **Step 4: Jalankan, harus lolos.**
-- [ ] **Step 5: `dev-backend.sh`.** `brew install seaweedfs mysql-client@8.4` (hanya server S3 dan klien `mysql`); skrip memeriksa MySQL (3306) dan Redis (6379) dari DBngin sudah hidup dan berhenti dengan pesan jelas bila belum; jalankan SeaweedFS S3 (9000), buat database + user `alba`/`alba` lewat klien `mysql`, buat bucket `alba` (`curl -X PUT http://localhost:9000/alba`), lalu migrate dan jalankan backend dengan variabel lingkungan yang diekspor dari skrip (jangan ubah `.env` backend). Acuan: `Makefile` dan `.env.example` backend. Verifikasi: `curl localhost:8080/readyz` → `{"status":"ok"...}`.
+- [ ] **Step 5: `dev-backend.sh`.** `brew install seaweedfs mysql-client@8.4` (hanya server S3 dan klien `mysql`); skrip memeriksa MySQL (3306) dan Redis (6379) dari DBngin sudah hidup dan berhenti dengan pesan jelas bila belum; jalankan SeaweedFS S3 (9000), buat database + user `trevora`/`trevora` lewat klien `mysql`, buat bucket `trevora` (`curl -X PUT http://localhost:9000/trevora`), lalu migrate dan jalankan backend dengan variabel lingkungan yang diekspor dari skrip (jangan ubah `.env` backend). Acuan: `Makefile` dan `.env.example` backend. Verifikasi: `curl localhost:8080/readyz` → `{"status":"ok"...}`.
 - [ ] **Step 6: Admin pertama.** `ADMIN_PASSWORD=... go run ./cmd/migrate create-admin` (di folder backend) membuat `super_admin`; `seed.mjs` login → `mfa/setup` → `mfa/verify` memakai `totp()`, lalu membuat empat admin lain lewat `POST /api/v1/admin/users` (`admin_roles` satu per sub-role) dan menyiapkan TOTP masing-masing.
 - [ ] **Step 7: Data uji.** `seed.mjs` memakai API (acuan `04-auth-security.md`, `05-payment.md`, `04-tourguide-booking.md`, `scripts/e2e_smoke.py`): rekening platform IDR, traveller (email terverifikasi), guide terverifikasi, destinasi + schedule published, booking, bukti transfer (presign → PUT ke S3 → `POST /bookings/{id}/payment-proofs`) sehingga ada satu payment `submitted`. Tulis `.seed/state.json`. Skrip idempotent (jalan ulang tidak menggandakan).
 - [ ] **Step 8: Verifikasi.** `node scripts/seed.mjs && jq '.admins.finance.email' .seed/state.json` mencetak email; `GET /api/v1/admin/payments?status=submitted` (dengan token finance) mengembalikan satu baris.
@@ -88,11 +88,11 @@ Mesin ini tidak punya Docker (pemilik melarang memasangnya: terlalu berat), MySQ
 - Konfigurasi shadcn/ui, dependensi: `@tanstack/react-query zod react-hook-form @hookform/resolvers decimal.js lucide-react @opennextjs/cloudflare` dan dev `wrangler vitest @testing-library/react @testing-library/user-event jsdom`. Skrip npm: `preview` (`opennextjs-cloudflare build && opennextjs-cloudflare preview`), `deploy`, `typecheck`.
 
 **Interfaces:**
-- Produces (`src/config/public.ts`, aman diimpor klien, statis): `publicConfig: { pageSize: 20; maxPageSize: 100; pollIntervalMs: 30000; refreshLeewaySeconds: 60; cookieNames: { access: "alba_at"; refresh: "alba_rt"; mfa: "alba_mfa"; exp: "alba_exp" } }`.
+- Produces (`src/config/public.ts`, aman diimpor klien, statis): `publicConfig: { pageSize: 20; maxPageSize: 100; pollIntervalMs: 30000; refreshLeewaySeconds: 60; cookieNames: { access: "trevora_at"; refresh: "trevora_rt"; mfa: "trevora_mfa"; exp: "trevora_exp" } }`.
 - Produces (`src/config/server.ts`, hanya server): `parseServerConfig(env: Record<string, string | undefined>): ServerConfig` dan `getServerConfig(): ServerConfig` (memoized, dipanggil saat request, membaca env dari konteks Cloudflare bila ada, selain itu `process.env`). `ServerConfig` memuat `apiBaseUrl: string`, `bffSecret: string` (min 32 karakter), `bffAllowlist: readonly AllowRule[]` (`{ method: string; pattern: RegExp }`).
-- `.dev.vars.example`: `ALBA_API_BASE_URL=http://localhost:8080/api/v1`, `ALBA_BFF_SHARED_SECRET=` (dipakai `next dev` dan `wrangler`); produksi: secret lewat `wrangler secret put ALBA_BFF_SHARED_SECRET`.
+- `.dev.vars.example`: `TREVORA_API_BASE_URL=http://localhost:8080/api/v1`, `TREVORA_BFF_SHARED_SECRET=` (dipakai `next dev` dan `wrangler`); produksi: secret lewat `wrangler secret put TREVORA_BFF_SHARED_SECRET`.
 
-- [ ] **Step 1: Tes.** `server.test.ts`: `parseServerConfig({})` melempar; `parseServerConfig({ ALBA_API_BASE_URL: "http://x/api/v1", ALBA_BFF_SHARED_SECRET: "a".repeat(31) })` melempar; dengan 32 karakter mengembalikan `apiBaseUrl === "http://x/api/v1"`; mengimpor `server.ts` tidak membaca env (tidak melempar saat dimuat tanpa env).
+- [ ] **Step 1: Tes.** `server.test.ts`: `parseServerConfig({})` melempar; `parseServerConfig({ TREVORA_API_BASE_URL: "http://x/api/v1", TREVORA_BFF_SHARED_SECRET: "a".repeat(31) })` melempar; dengan 32 karakter mengembalikan `apiBaseUrl === "http://x/api/v1"`; mengimpor `server.ts` tidak membaca env (tidak melempar saat dimuat tanpa env).
 - [ ] **Step 2: Jalankan (`npx vitest run src/config`), harus gagal.**
 - [ ] **Step 3: Scaffold + implementasi** `parseServerConfig` dengan zod (validasi malas lewat `getServerConfig`; daftar putih BFF didefinisikan di sini, diisi Task 2) dan `publicConfig`; siapkan adapter Cloudflare (`wrangler.jsonc`, `open-next.config.ts`, skrip npm).
 - [ ] **Step 4: Jalankan, harus lolos; `npm run typecheck` dan `npm run build` bersih; `npm run preview` menyala dan `curl localhost:8787/` membalas 200 (halaman placeholder).**
@@ -110,9 +110,9 @@ Mesin ini tidak punya Docker (pemilik melarang memasangnya: terlalu berat), MySQ
 - Daftar putih (relatif `/api/v1`): `GET|POST|PATCH|PUT|DELETE admin/**`; `GET me`; `POST uploads/presign`; `GET bookings/:id`; `POST bookings/:id/cancel`; `GET|POST|PATCH|DELETE tour-schedules/**`; `GET tour-schedules/:id/registered-travellers`; `GET trips/:id`; `GET tour-guides`; `GET visa-requirements`; `GET|POST chat-rooms**`; `POST ws/ticket`. Selain itu ditolak (`404`). Rute `auth/*` tidak lewat proxy ini (Task 3).
 
 - [ ] **Step 1: Tes allowlist.** `isAllowed("GET","admin/payments")` true; `("POST","bookings/abc/cancel")` true; `("GET","me/export")` false; `("POST","ai/chat")` false; `("GET","admin/../me/export")`, `("GET","admin/%2e%2e/me/export")`, `("GET","//admin")` semuanya false.
-- [ ] **Step 2: Tes forward.** Dengan `fetch` di-mock: request punya header `X-Alba-Client-IP: 6.6.6.6`, `x-forwarded-for: 7.7.7.7`, `cf-connecting-ip: 1.2.3.4` dan `Cookie` → ke backend terkirim `X-Alba-Client-IP: 1.2.3.4` (tanpa `cf-connecting-ip`, cadangan = entri pertama `x-forwarded-for`), `X-Alba-BFF-Secret` = secret, `Authorization: Bearer <token>`, tanpa `Cookie`; `POST` dengan `Origin` berbeda dari host → `403` `{error:{code:"BAD_ORIGIN"}}` dan backend tidak dipanggil; response membawa `Cache-Control: no-store`.
+- [ ] **Step 2: Tes forward.** Dengan `fetch` di-mock: request punya header `X-Trevora-Client-IP: 6.6.6.6`, `x-forwarded-for: 7.7.7.7`, `cf-connecting-ip: 1.2.3.4` dan `Cookie` → ke backend terkirim `X-Trevora-Client-IP: 1.2.3.4` (tanpa `cf-connecting-ip`, cadangan = entri pertama `x-forwarded-for`), `X-Trevora-BFF-Secret` = secret, `Authorization: Bearer <token>`, tanpa `Cookie`; `POST` dengan `Origin` berbeda dari host → `403` `{error:{code:"BAD_ORIGIN"}}` dan backend tidak dipanggil; response membawa `Cache-Control: no-store`.
 - [ ] **Step 3: Jalankan, harus gagal.**
-- [ ] **Step 4: Implementasi.** Normalisasi path (decode, tolak segmen `.`/`..`/kosong) sebelum mencocokkan aturan; `forward` meneruskan method, query, body, `Content-Type`, `Idempotency-Key`; `X-Alba-Client-UA` dari `user-agent`; tidak meneruskan header hop-by-hop.
+- [ ] **Step 4: Implementasi.** Normalisasi path (decode, tolak segmen `.`/`..`/kosong) sebelum mencocokkan aturan; `forward` meneruskan method, query, body, `Content-Type`, `Idempotency-Key`; `X-Trevora-Client-UA` dari `user-agent`; tidak meneruskan header hop-by-hop.
 - [ ] **Step 5: Jalankan, harus lolos. Commit.**
 
 ### Task 3: Sesi, refresh aman lintas instance
@@ -125,13 +125,13 @@ Backend merotasi refresh token sekali pakai. Di Cloudflare Workers (banyak isola
 **Interfaces:**
 - Consumes: `publicConfig`, `getServerConfig`, `forward` (Task 2).
 - Produces (`session.ts`): `type TokenPair = { access_token: string; access_token_expires_at: string; refresh_token: string; refresh_token_expires_at: string }`; `setTokens(res: Response, t: TokenPair): void`; `clearSession(res: Response): void`; `readAccessToken(req: Request): string | null`; `readRefreshToken(req: Request): string | null`.
-- Produces (`refresh.ts`): `ensureFreshSession(): Promise<void>` — memakai `navigator.locks.request("alba-refresh", ...)`; setelah mendapat kunci membaca `alba_exp` lagi dan melewati refresh bila sudah segar (tab lain sudah memperbarui); jatuh ke promise tunggal dalam-tab bila `navigator.locks` tidak ada. Refresh juga dijadwalkan `refreshLeewaySeconds` sebelum `alba_exp`.
+- Produces (`refresh.ts`): `ensureFreshSession(): Promise<void>` — memakai `navigator.locks.request("trevora-refresh", ...)`; setelah mendapat kunci membaca `trevora_exp` lagi dan melewati refresh bila sudah segar (tab lain sudah memperbarui); jatuh ke promise tunggal dalam-tab bila `navigator.locks` tidak ada. Refresh juga dijadwalkan `refreshLeewaySeconds` sebelum `trevora_exp`.
 - Produces (`api.ts`): `class ApiError extends Error { status: number; code: string; details: unknown }`; `request(path: string, init?: RequestInit): Promise<Response>` yang pada `401 INVALID_TOKEN` memanggil `ensureFreshSession()` sekali lalu mengulang sekali; pada `401 TOKEN_REVOKED` atau `INVALID_REFRESH_TOKEN` menghapus sesi dan mengarahkan ke `/login`.
 
-- [ ] **Step 1: Tes refresh paralel (Review Focus 1).** `refresh.test.ts`: dengan `fetch` di-mock dan `alba_exp` kedaluwarsa, 10 pemanggilan `request("/api/bff/admin/overview")` bersamaan menghasilkan tepat 1 panggilan ke `/api/auth/refresh` dan 10 panggilan sukses ke overview; bila refresh membalas `401 INVALID_REFRESH_TOKEN`, ke-10 pemanggilan berakhir dengan redirect `/login` dan tidak ada panggilan refresh kedua.
-- [ ] **Step 2: Tes sesi.** `setTokens` menulis `alba_at` dan `alba_rt` dengan `HttpOnly; SameSite=Strict` dan `alba_exp` tanpa `HttpOnly`; nilai `alba_exp` = detik epoch dari `access_token_expires_at`; `alba_rt` hanya `Path=/api/auth`; `clearSession` mengosongkan keempat cookie.
+- [ ] **Step 1: Tes refresh paralel (Review Focus 1).** `refresh.test.ts`: dengan `fetch` di-mock dan `trevora_exp` kedaluwarsa, 10 pemanggilan `request("/api/bff/admin/overview")` bersamaan menghasilkan tepat 1 panggilan ke `/api/auth/refresh` dan 10 panggilan sukses ke overview; bila refresh membalas `401 INVALID_REFRESH_TOKEN`, ke-10 pemanggilan berakhir dengan redirect `/login` dan tidak ada panggilan refresh kedua.
+- [ ] **Step 2: Tes sesi.** `setTokens` menulis `trevora_at` dan `trevora_rt` dengan `HttpOnly; SameSite=Strict` dan `trevora_exp` tanpa `HttpOnly`; nilai `trevora_exp` = detik epoch dari `access_token_expires_at`; `trevora_rt` hanya `Path=/api/auth`; `clearSession` mengosongkan keempat cookie.
 - [ ] **Step 3: Jalankan, harus gagal.**
-- [ ] **Step 4: Implementasi.** `/api/auth/refresh` membaca `alba_rt`, memanggil backend `POST /auth/refresh`, memanggil `setTokens`; error dikembalikan apa adanya. `/api/auth/logout` memanggil backend `POST /auth/logout` dengan refresh token lalu `clearSession`. `/api/auth/session` memanggil backend `GET /me` dan mengembalikan `user` (+ `admin_roles`, `permissions`); tanpa token → `401`.
+- [ ] **Step 4: Implementasi.** `/api/auth/refresh` membaca `trevora_rt`, memanggil backend `POST /auth/refresh`, memanggil `setTokens`; error dikembalikan apa adanya. `/api/auth/logout` memanggil backend `POST /auth/logout` dengan refresh token lalu `clearSession`. `/api/auth/session` memanggil backend `GET /me` dan mengembalikan `user` (+ `admin_roles`, `permissions`); tanpa token → `401`.
 - [ ] **Step 5: Jalankan, harus lolos. Commit.**
 
 ### Task 4: Login, setup TOTP, verifikasi TOTP
@@ -141,13 +141,13 @@ Backend merotasi refresh token sekali pakai. Di Cloudflare Workers (banyak isola
 
 **Interfaces:**
 - Consumes: `setTokens`, `request` (Task 3). Kontrak: `POST /auth/login {identifier,password}` → `{ mfa_required, mfa_setup_required, mfa_token }`; `POST /auth/mfa/setup {mfa_token}` → `{ secret, otpauth_url }`; `POST /auth/mfa/verify {mfa_token, code}` → `{ user, tokens }`.
-- Produces: `mfa_token` disimpan di cookie `alba_mfa` (httpOnly, `Max-Age=300`); form tidak pernah memegangnya. Setup TOTP menampilkan `secret` dan QR dari `otpauth_url` (library QR kecil) dan field kode 6 digit.
+- Produces: `mfa_token` disimpan di cookie `trevora_mfa` (httpOnly, `Max-Age=300`); form tidak pernah memegangnya. Setup TOTP menampilkan `secret` dan QR dari `otpauth_url` (library QR kecil) dan field kode 6 digit.
 
 - [ ] **Step 1: Tes alur.** (Testing Library, `fetch` di-mock) login `mfa_setup_required: true` → tampil layar setup dengan secret; kode 6 digit valid → redirect `/`; `401 INVALID_TOTP` → pesan "Kode salah atau sudah dipakai" dan field dikosongkan; `429 TOO_MANY_MFA_ATTEMPTS` → tombol terkunci dengan pesan yang sesuai; input kode non-digit ditolak sebelum request.
 - [ ] **Step 2: Jalankan, harus gagal.**
 - [ ] **Step 3: Implementasi** route handler (login menaruh `mfa_token` di cookie dan hanya mengembalikan flag `mfa_required`/`mfa_setup_required`; `verify` memanggil `setTokens`) dan form.
 - [ ] **Step 4: Jalankan, harus lolos.**
-- [ ] **Step 5: Skenario Obscura `e2e/auth.md`.** Dijalankan agen QA dengan `mcp__obscura__*` terhadap `http://localhost:3000` dan backend dari Task 0: login finance dengan kode dari `totp()` → masuk; `document.cookie` tidak memuat `alba_at`/`alba_rt` (evaluate); password salah menampilkan pesan; kode TOTP yang sama dipakai ulang ditolak.
+- [ ] **Step 5: Skenario Obscura `e2e/auth.md`.** Dijalankan agen QA dengan `mcp__obscura__*` terhadap `http://localhost:3000` dan backend dari Task 0: login finance dengan kode dari `totp()` → masuk; `document.cookie` tidak memuat `trevora_at`/`trevora_rt` (evaluate); password salah menampilkan pesan; kode TOTP yang sama dipakai ulang ditolak.
 - [ ] **Step 6: Commit.**
 
 ### Task 5: Pustaka bersama (error, uang, izin, data sensitif, kirim sekali)
@@ -204,7 +204,7 @@ Backend merotasi refresh token sekali pakai. Di Cloudflare Workers (banyak isola
 ### Task 8: QA Tahap 1 dan pembekuan fondasi
 
 - [ ] **Step 1:** `npm run typecheck && npm run lint && npx vitest run && npm run build` bersih, dan `npm run preview` (workerd) naik tanpa error.
-- [ ] **Step 2:** Agen QA menjalankan `e2e/auth.md` dan `e2e/overview.md` dengan Obscura terhadap `next dev` **dan** terhadap `npm run preview` (`http://localhost:8787`; tambahkan origin itu ke `CORS_ALLOWED_ORIGINS` backend lokal); hasil harus sama, selisih dicatat di `docs/workers-findings.md`; juga tes kedaluwarsa sesi: hapus cookie `alba_at` lewat evaluate, muat ulang → halaman tetap terbuka lewat refresh; hapus `alba_rt` → diarahkan ke `/login`. Lampirkan screenshot ke `e2e/results/phase1/`.
+- [ ] **Step 2:** Agen QA menjalankan `e2e/auth.md` dan `e2e/overview.md` dengan Obscura terhadap `next dev` **dan** terhadap `npm run preview` (`http://localhost:8787`; tambahkan origin itu ke `CORS_ALLOWED_ORIGINS` backend lokal); hasil harus sama, selisih dicatat di `docs/workers-findings.md`; juga tes kedaluwarsa sesi: hapus cookie `trevora_at` lewat evaluate, muat ulang → halaman tetap terbuka lewat refresh; hapus `trevora_rt` → diarahkan ke `/login`. Lampirkan screenshot ke `e2e/results/phase1/`.
 - [ ] **Step 3:** Bila Obscura gagal menjalankan fitur tertentu atau screenshot tidak layak, catat di `docs/obscura-findings.md` dan tanya pemilik sebelum memakai alat lain.
 - [ ] **Step 4:** Tandai file bersama sebagai beku (catat di `docs/frozen.md`: `src/config`, `src/lib`, `src/components`, `src/server`, `src/features/registry.ts`, shell). Commit dan beri tag `phase-1`.
 
@@ -338,7 +338,7 @@ Aturan: negara tidak punya DELETE; `DESTINATION_IN_USE` dan `COUNTRY_EXISTS` dip
 
 - [ ] **Step 1:** `npm run typecheck && npm run lint && npx vitest run && npm run build` bersih.
 - [ ] **Step 2:** Agen QA menjalankan seluruh `e2e/*.md` berurutan dengan Obscura, dengan kelima sub-role; simpan screenshot di `e2e/results/phase4/`.
-- [ ] **Step 3: Audit akhir.** `grep -rn "alba_at\|alba_rt" src` hanya di `src/server` dan `src/app/api`; tidak ada `localStorage`/`sessionStorage` menyimpan token; tidak ada literal ukuran halaman/interval di luar `src/config`; `docs/backend-findings.md` dan `docs/obscura-findings.md` dirangkum untuk pemilik.
+- [ ] **Step 3: Audit akhir.** `grep -rn "trevora_at\|trevora_rt" src` hanya di `src/server` dan `src/app/api`; tidak ada `localStorage`/`sessionStorage` menyimpan token; tidak ada literal ukuran halaman/interval di luar `src/config`; `docs/backend-findings.md` dan `docs/obscura-findings.md` dirangkum untuk pemilik.
 - [ ] **Step 4: Gerbang Workers.** Ulangi Step 2 terhadap `npm run preview` (workerd), bukan hanya `next dev`; catat selisih di `docs/workers-findings.md`.
-- [ ] **Step 5: Panduan deploy.** `README.md` memuat cara menjalankan lokal (`scripts/dev-backend.sh start`, `node scripts/seed.mjs`, `npm run dev`) dan cara deploy: `wrangler login`, `wrangler secret put ALBA_BFF_SHARED_SECRET` (nilai sama dengan `BFF_SHARED_SECRET` backend), `ALBA_API_BASE_URL` di `wrangler.jsonc` ke URL backend produksi, `npm run deploy`, lalu daftarkan origin dashboard di `CORS_ALLOWED_ORIGINS` backend. Deploy ke akun Cloudflare milik pemilik dilakukan oleh pemilik, bukan agen.
+- [ ] **Step 5: Panduan deploy.** `README.md` memuat cara menjalankan lokal (`scripts/dev-backend.sh start`, `node scripts/seed.mjs`, `npm run dev`) dan cara deploy: `wrangler login`, `wrangler secret put TREVORA_BFF_SHARED_SECRET` (nilai sama dengan `BFF_SHARED_SECRET` backend), `TREVORA_API_BASE_URL` di `wrangler.jsonc` ke URL backend produksi, `npm run deploy`, lalu daftarkan origin dashboard di `CORS_ALLOWED_ORIGINS` backend. Deploy ke akun Cloudflare milik pemilik dilakukan oleh pemilik, bukan agen.
 - [ ] **Step 6:** Commit dan tag `phase-4`.

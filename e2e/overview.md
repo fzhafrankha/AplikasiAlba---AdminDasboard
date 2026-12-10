@@ -24,6 +24,6 @@ wait for the next 30 s TOTP window if a fresh code is needed for the same admin.
 | 13 | As `content`, navigate `/payments/abc` and `/payments/<submittedId>` | "Tidak punya akses" (the shell gate guards the whole `/payments/**` tree), no `/api/bff/admin/payments` request. Then `/paymentsx`, `/tidak-ada`, `/Payments` (case matters) | Indonesian 404 page "Halaman tidak ditemukan" with a link "Ke Ikhtisar" to `/overview` (the link text says "Ikhtisar", the sidebar says "Ringkasan"). `//payments` is redirected (308) to `/payments` -> "Tidak punya akses" (verified phase 4 QA-A) |
 | 14 | As `content`, navigate `/` | Lands on `/overview` |
 | 15 | As `finance`, navigate `/catalog` | "Tidak punya akses" |
-| 16 | Session expiry: `browser_set_cookie` `alba_at` = garbage (`http_only: true`, path `/`), then `browser_reload` | Network log: `GET /api/auth/session` 401, exactly one `POST /api/auth/refresh` 200, session 200, page renders |
+| 16 | Session expiry: `browser_set_cookie` `trevora_at` = garbage (`http_only: true`, path `/`), then `browser_reload` | Network log: `GET /api/auth/session` 401, exactly one `POST /api/auth/refresh` 200, session 200, page renders |
 | 17 | Same, but click "Muat ulang" without reload (two parallel BFF 401s) | Exactly one `POST /api/auth/refresh`, both requests retried with 200 |
-| 18 | Set `alba_at` garbage AND `alba_rt` garbage (`path: /api/auth`), click "Muat ulang" | Lands on `/login`, `browser_get_cookies` empty |
+| 18 | Set `trevora_at` garbage AND `trevora_rt` garbage (`path: /api/auth`), click "Muat ulang" | Lands on `/login`, `browser_get_cookies` empty |

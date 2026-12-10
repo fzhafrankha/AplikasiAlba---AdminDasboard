@@ -6,7 +6,7 @@ export const ADMIN_ID = "33333333-3333-4333-8333-333333333333";
 
 export const TRAVELLER = {
   id: TRAVELLER_ID,
-  email: "traveller@alba.test",
+  email: "traveller@trevora.test",
   phone_number: null,
   role: "traveller",
   status: "active",
@@ -23,7 +23,7 @@ export const TRAVELLER = {
 export const OTHER_ADMIN = {
   ...TRAVELLER,
   id: ADMIN_ID,
-  email: "support@alba.test",
+  email: "support@trevora.test",
   role: "admin",
   admin_roles: ["support"],
   permissions: ["users.read", "support.chat"],
@@ -34,7 +34,7 @@ export const OTHER_ADMIN = {
 export const SELF_ADMIN = {
   ...OTHER_ADMIN,
   id: SELF_ID,
-  email: "super-admin@alba.test",
+  email: "super-admin@trevora.test",
   name: "Super Admin",
   admin_roles: ["super_admin"],
   permissions: ["users.read", "users.write", "admins.manage"],

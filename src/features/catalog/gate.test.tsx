@@ -37,7 +37,7 @@ function serve(permissions: string[]): void {
     if (path === "/api/bff/countries") return Promise.resolve(Response.json({ success: true, data: COUNTRIES }));
     if (path.startsWith("/api/bff/")) return Promise.resolve(Response.json({ success: true, data: [], meta: { page: 1, per_page: 20, total: 0 } }));
     return Promise.resolve(
-      Response.json({ success: true, data: { user: { id: "u1", name: "Tes", email: "t@alba.test", role: "admin", admin_roles: [], permissions } } }),
+      Response.json({ success: true, data: { user: { id: "u1", name: "Tes", email: "t@trevora.test", role: "admin", admin_roles: [], permissions } } }),
     );
   });
 }

@@ -34,7 +34,7 @@ describe("response schemas", () => {
 });
 
 describe("create form validation", () => {
-  const base = { name: "Budi", email: "budi@alba.test", password: "abcdefghij", role: "traveller", admin_roles: [] };
+  const base = { name: "Budi", email: "budi@trevora.test", password: "abcdefghij", role: "traveller", admin_roles: [] };
 
   it("accepts a valid traveller", () => {
     expect(buildCreateSchema("user").safeParse(base).success).toBe(true);

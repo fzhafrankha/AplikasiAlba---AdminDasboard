@@ -5,8 +5,8 @@ import { bffSanitizeMaxBytes } from "@/config/server";
 import { sanitizeListResponse } from "./sanitize";
 
 beforeAll(() => {
-  vi.stubEnv("ALBA_API_BASE_URL", "http://backend.test/api/v1");
-  vi.stubEnv("ALBA_BFF_SHARED_SECRET", "s".repeat(32));
+  vi.stubEnv("TREVORA_API_BASE_URL", "http://backend.test/api/v1");
+  vi.stubEnv("TREVORA_BFF_SHARED_SECRET", "s".repeat(32));
 });
 
 const json = (body: unknown, init: ResponseInit = {}): Response =>

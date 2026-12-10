@@ -5,12 +5,12 @@ compared with the production Next server (`next start`, :3000). Both were driven
 
 ## Result: same behaviour
 
-- Preview builds and starts without warnings or errors (bindings: `ASSETS`, `ALBA_API_BASE_URL`, `ALBA_BFF_SHARED_SECRET`); the wrangler log
+- Preview builds and starts without warnings or errors (bindings: `ASSETS`, `TREVORA_API_BASE_URL`, `TREVORA_BFF_SHARED_SECRET`); the wrangler log
   stayed free of errors through the whole run. `.open-next/server-functions/default` is about 21 MB on disk.
 - Login with TOTP, overview (identical numbers, sidebar and screenshot for `finance`), logout, gate checks (`content`: `/payments` ->
   "Tidak punya akses"; `finance`: `/catalog` -> "Tidak punya akses"), 404s, `/` -> `/overview`, poll cadence (exactly one pair per 30 s),
-  "Muat ulang", session refresh after overwriting `alba_at` with garbage (`session` 401 -> one `POST /api/auth/refresh` -> `session` 200).
-- Cookie attributes identical (`alba_at` Path=/ HttpOnly SameSite=Strict; `alba_rt` Path=/api/auth HttpOnly Strict; `alba_exp` Path=/ not
+  "Muat ulang", session refresh after overwriting `trevora_at` with garbage (`session` 401 -> one `POST /api/auth/refresh` -> `session` 200).
+- Cookie attributes identical (`trevora_at` Path=/ HttpOnly SameSite=Strict; `trevora_rt` Path=/api/auth HttpOnly Strict; `trevora_exp` Path=/ not
   HttpOnly Strict; `Secure` off on http://localhost). Redirects identical (`//payments` -> 308 `/payments`).
 - **Origin check under workerd is fine** (the reviewer's concern): a same-origin mutating POST from the page,
   `POST /api/bff/admin/payments/00000000-0000-0000-0000-000000000000/approve`, returned the backend error `404 PAYMENT_NOT_FOUND`, not
@@ -20,7 +20,7 @@ compared with the production Next server (`next start`, :3000). Both were driven
 
 ## Differences
 
-- Title of the 404 page: workerd serves `404: This page could not be found.`, `next start` showed the root title `Alba Admin` (cosmetic).
+- Title of the 404 page: workerd serves `404: This page could not be found.`, `next start` showed the root title `Trevora Admin` (cosmetic).
 - Performance (curl, local, warm): `/login` first hit 230 ms then about 15-25 ms; BFF calls 28-32 ms in the wrangler log. No cold-start
   problem noticed. Fonts load from `/_next/static/media` on both.
 - `next dev` could not be compared in a browser: Obscura does not hydrate the Turbopack dev bundle (see `docs/obscura-findings.md`).
@@ -39,4 +39,4 @@ compared with the production Next server (`next start`, :3000). Both were driven
 - BFF Origin check on workerd: same-origin `fetch` POST `/api/bff/admin/payments/00000000-0000-0000-0000-000000000000/approve` as `finance` -> backend `404 PAYMENT_NOT_FOUND` (not 403 BAD_ORIGIN); as `ops` -> backend `403 FORBIDDEN` (permission, not origin). `curl` with `Origin: http://evil.test` or no Origin header and no session -> `403 BAD_ORIGIN`; `Origin: http://localhost:8787` and no session -> `401 UNAUTHENTICATED`.
 - Anonymous non-GET through the BFF (browser `fetch`, no cookies): `401 UNAUTHENTICATED` in about 5 ms, twice, no hang; `GET /api/auth/session` anonymous -> 401.
 - Dev vs workerd differences observed: none functional. (The backend CORS list already contains http://localhost:8787, so the BFF's server-side calls and the login flow work.)
-- `npx wrangler deploy --dry-run --outdir <scratch>` (no Cloudflare login needed): "Total Upload: 6120.43 KiB / gzip: 1258.73 KiB" (worker script bundle incl. dependencies; 64 asset files read from `.open-next/assets` separately). Compressed size 1.23 MiB is far below the Workers limit of 3 MiB (free plan, compressed) and 10 MiB (paid). Bindings printed: `env.ASSETS` and `env.ALBA_API_BASE_URL ("https://CHANGE-ME.invalid/api/v1")` (placeholder: set the real API base before a real deploy).
+- `npx wrangler deploy --dry-run --outdir <scratch>` (no Cloudflare login needed): "Total Upload: 6120.43 KiB / gzip: 1258.73 KiB" (worker script bundle incl. dependencies; 64 asset files read from `.open-next/assets` separately). Compressed size 1.23 MiB is far below the Workers limit of 3 MiB (free plan, compressed) and 10 MiB (paid). Bindings printed: `env.ASSETS` and `env.TREVORA_API_BASE_URL ("https://CHANGE-ME.invalid/api/v1")` (placeholder: set the real API base before a real deploy).

@@ -45,7 +45,7 @@ export function guideDetail(id: string, over: Record<string, unknown> = {}): Rec
   const base = id === GUIDE_B_ID ? GUIDE_B : GUIDE_A;
   return {
     ...base,
-    email: id === GUIDE_B_ID ? "bima-secret@alba.test" : "alex-secret@alba.test",
+    email: id === GUIDE_B_ID ? "bima-secret@trevora.test" : "alex-secret@trevora.test",
     bank_account:
       id === GUIDE_B_ID
         ? { bank_name: "Mandiri", account_number: "5550001112", account_holder: "Bima Prakoso" }
@@ -55,7 +55,7 @@ export function guideDetail(id: string, over: Record<string, unknown> = {}): Rec
         id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
         type: "id_card",
         content_type: "image/png",
-        url: `http://localhost:9000/alba/private/kyc/${id}/id.png?X-Amz-Signature=secretsig`,
+        url: `http://localhost:9000/trevora/private/kyc/${id}/id.png?X-Amz-Signature=secretsig`,
         created_at: "2026-12-01T03:00:00Z",
       },
     ],
@@ -65,4 +65,4 @@ export function guideDetail(id: string, over: Record<string, unknown> = {}): Rec
   };
 }
 
-export const SECRET_TEXTS = ["1234567890", "5550001112", "alex-secret@alba.test", "bima-secret@alba.test", "secretsig", "CENAIDJA"];
+export const SECRET_TEXTS = ["1234567890", "5550001112", "alex-secret@trevora.test", "bima-secret@trevora.test", "secretsig", "CENAIDJA"];

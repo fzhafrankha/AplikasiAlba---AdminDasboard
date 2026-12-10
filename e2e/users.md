@@ -7,10 +7,10 @@ not reusable within 90 s, so log in as `super_admin` once and as `ops` once (wai
 ## DESTRUCTIVE-ACTION RULES FOR QA (read first)
 
 - Do NOT disable, suspend, change the role of, or edit the name of any SEEDED account: `super_admin`, `finance`, `support`, `content`, `ops`
-  (admins), `traveller@alba.test`, `guide@alba.test`. Other phases of QA log in with them. A suspended `ops` or a `super_admin` that lost its
+  (admins), `traveller@trevora.test`, `guide@trevora.test`. Other phases of QA log in with them. A suspended `ops` or a `super_admin` that lost its
   role cannot log in and blocks the remaining phases; the session of the target is also revoked immediately.
 - Only touch accounts created for this test (steps 3, 9 and 13). Never change the sub-roles of a seeded admin; only of the throwaway admin from step 3.
-- Use unique emails per run (e.g. `qa-admin-<unix-time>@alba.test`, `qa-traveller-<unix-time>@alba.test`). Passwords: at least 10 characters.
+- Use unique emails per run (e.g. `qa-admin-<unix-time>@trevora.test`, `qa-traveller-<unix-time>@trevora.test`). Passwords: at least 10 characters.
   Never copy a password into the report.
 
 ## Steps as `super_admin` (permissions `users.read`, `users.write`, `admins.manage`)
@@ -59,5 +59,5 @@ Log out ("Keluar"), clear cookies, log in as `ops`.
 ## Extra data
 
 Everything above uses accounts created through the UI (steps 3, 9 and 13), so no seed beyond the standard one is needed. "Booking terbaru" is
-non-empty only for a user with bookings: open `traveller@alba.test` read-only (do not edit it) to see the seeded booking (IDR amount
+non-empty only for a user with bookings: open `traveller@trevora.test` read-only (do not edit it) to see the seeded booking (IDR amount
 rendered as `Rp ...`) and its audit trail.

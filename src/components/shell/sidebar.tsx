@@ -19,7 +19,7 @@ export function Sidebar(): React.JSX.Element {
   return (
     <div className="border-b md:w-60 md:shrink-0 md:border-r md:border-b-0">
       <div className="flex items-center justify-between px-4 py-3 md:py-4 md:px-6">
-        <span className="text-base font-semibold">Alba Admin</span>
+        <span className="text-base font-semibold">Trevora Admin</span>
         <Button
           type="button"
           variant="outline"

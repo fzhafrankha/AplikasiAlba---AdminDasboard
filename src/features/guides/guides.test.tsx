@@ -119,7 +119,7 @@ describe("sensitive KYC", () => {
     await userEvent.dblClick(await screen.findByRole("button", { name: "Tampilkan dokumen KYC dan rekening" }));
     expect(await screen.findByText("1234567890")).toBeTruthy();
     expect(callsTo(`GET ${detailUrl(GUIDE_A_ID)}`).length).toBe(1);
-    expect(screen.getByText("alex-secret@alba.test")).toBeTruthy();
+    expect(screen.getByText("alex-secret@trevora.test")).toBeTruthy();
     const link = screen.getByRole("link", { name: /Buka dokumen/ });
     expect(link.getAttribute("href")).toContain("secretsig");
     expect(link.getAttribute("rel")).toContain("noopener");
@@ -132,7 +132,7 @@ describe("sensitive KYC", () => {
     await screen.findByText("1234567890");
     await openDetail("Bima Prakoso");
     expect(screen.queryByText("1234567890")).toBeNull();
-    expect(screen.queryByText("alex-secret@alba.test")).toBeNull();
+    expect(screen.queryByText("alex-secret@trevora.test")).toBeNull();
     expect(screen.getByRole("button", { name: "Tampilkan dokumen KYC dan rekening" })).toBeTruthy();
     // going back to A does not resurrect it either
     await openDetail("Alex Tanaka");

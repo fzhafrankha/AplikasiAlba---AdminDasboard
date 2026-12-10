@@ -61,7 +61,7 @@ const REFUND_DONE = backendRefund({
   status: "completed",
   reference: "TRF-0001",
   completed_at: "2026-12-02T03:00:00Z",
-  proof_url: "http://localhost:9000/alba/private/refund-proofs/x/y.png?X-Amz-Signature=abc",
+  proof_url: "http://localhost:9000/trevora/private/refund-proofs/x/y.png?X-Amz-Signature=abc",
 });
 
 const A_ID = String(REFUND_A.id);
@@ -111,7 +111,7 @@ beforeEach(() => {
           success: true,
           data: {
             file_key: "private/refund-proofs/admin-1/abc.png",
-            upload_url: "http://localhost:9000/alba/private/refund-proofs/admin-1/abc.png?sig=1",
+            upload_url: "http://localhost:9000/trevora/private/refund-proofs/admin-1/abc.png?sig=1",
             method: "PUT",
             headers: { "Content-Type": "image/png", "Content-Length": "5" },
             expires_at: "2026-12-09T10:10:00Z",
@@ -409,7 +409,7 @@ describe("transfer proof upload", () => {
     expect(presigns[0]?.body).toEqual({ purpose: "refund_proof", content_type: "image/png", size_bytes: 5 });
     const puts = calls.filter((c) => c.method === "PUT");
     expect(puts).toHaveLength(1);
-    expect(puts[0]?.path).toBe("http://localhost:9000/alba/private/refund-proofs/admin-1/abc.png?sig=1");
+    expect(puts[0]?.path).toBe("http://localhost:9000/trevora/private/refund-proofs/admin-1/abc.png?sig=1");
     const putInit = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")?.[1];
     expect(putInit?.credentials).toBe("omit");
     expect(new Headers(putInit?.headers).get("content-type")).toBe("image/png");

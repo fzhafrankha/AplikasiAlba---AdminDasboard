@@ -117,13 +117,13 @@ describe.each([
 });
 
 describe("ensureFreshSession", () => {
-  it("skips the refresh when another tab renewed alba_exp while waiting for the lock", async () => {
+  it("skips the refresh when another tab renewed trevora_exp while waiting for the lock", async () => {
     const locks = makeLocks();
     Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
     const backend = installBackend({ refreshOutcome: "ok" });
 
     let release: () => void = () => undefined;
-    const otherTab = locks.request("alba-refresh", () => new Promise<void>((r) => (release = r)));
+    const otherTab = locks.request("trevora-refresh", () => new Promise<void>((r) => (release = r)));
     const waiting = ensureFreshSession();
     await new Promise((r) => setTimeout(r, 5));
     setExp(nowSec() + 900); // other tab refreshed
@@ -133,7 +133,7 @@ describe("ensureFreshSession", () => {
     expect(backend.refreshCalls).toBe(0);
   });
 
-  it("refreshes once when alba_exp is missing (unknown)", async () => {
+  it("refreshes once when trevora_exp is missing (unknown)", async () => {
     setExp(null);
     const backend = installBackend({ refreshOutcome: "ok" });
     await ensureFreshSession();
@@ -230,7 +230,7 @@ describe.each([
 ])("late 401s after the refresh finished (%s)", (_name, setup) => {
   beforeEach(setup);
 
-  it("refreshes once even if the new alba_exp looks stale to the local clock", async () => {
+  it("refreshes once even if the new trevora_exp looks stale to the local clock", async () => {
     const state = { refreshCalls: 0, ok: 0 };
     let valid = false;
     let index = 0;
@@ -328,7 +328,7 @@ describe("dead session clears cookies before redirecting", () => {
 });
 
 describe("startSessionRefresh", () => {
-  it("refreshes leeway seconds before alba_exp and stops when cancelled", async () => {
+  it("refreshes leeway seconds before trevora_exp and stops when cancelled", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-09T10:00:00Z"));
     setExp(nowSec() + 300);
@@ -345,7 +345,7 @@ describe("startSessionRefresh", () => {
     expect(backend.refreshCalls).toBe(1);
   });
 
-  it("never schedules sooner than the floor and does not spin when alba_exp stays unchanged", async () => {
+  it("never schedules sooner than the floor and does not spin when trevora_exp stays unchanged", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-09T10:00:00Z"));
     setExp(nowSec() - 5000); // client clock far ahead of the server

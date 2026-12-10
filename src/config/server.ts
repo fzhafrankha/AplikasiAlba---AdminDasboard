@@ -49,14 +49,14 @@ const BFF_ALLOWLIST: readonly AllowRule[] = [
 ];
 
 const envSchema = z.object({
-  ALBA_API_BASE_URL: z
+  TREVORA_API_BASE_URL: z
     .string()
     .url()
     .refine((value) => !new URL(value).hostname.toLowerCase().replace(/\.$/, "").endsWith(UNSET_API_HOST_SUFFIX), {
       message:
-        "ALBA_API_BASE_URL belum diatur: isi URL backend yang sebenarnya (lihat wrangler.jsonc vars atau .dev.vars).",
+        "TREVORA_API_BASE_URL belum diatur: isi URL backend yang sebenarnya (lihat wrangler.jsonc vars atau .dev.vars).",
     }),
-  ALBA_BFF_SHARED_SECRET: z.string().min(MIN_SECRET_LENGTH),
+  TREVORA_BFF_SHARED_SECRET: z.string().min(MIN_SECRET_LENGTH),
 });
 
 export type ServerConfig = {
@@ -70,8 +70,8 @@ export function parseServerConfig(
 ): ServerConfig {
   const parsed = envSchema.parse(env);
   return {
-    apiBaseUrl: parsed.ALBA_API_BASE_URL,
-    bffSecret: parsed.ALBA_BFF_SHARED_SECRET,
+    apiBaseUrl: parsed.TREVORA_API_BASE_URL,
+    bffSecret: parsed.TREVORA_BFF_SHARED_SECRET,
     bffAllowlist: BFF_ALLOWLIST,
   };
 }

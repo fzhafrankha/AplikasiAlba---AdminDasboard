@@ -1,6 +1,6 @@
 import { publicConfig } from "@/config/public";
 
-const LOCK_NAME = "alba-refresh";
+const LOCK_NAME = "trevora-refresh";
 const REFRESH_URL = "/api/auth/refresh";
 
 // Thrown when the refresh call fails. `fatal` means the session is gone (re-login needed).
@@ -15,7 +15,7 @@ export class SessionRefreshError extends Error {
   }
 }
 
-// alba_exp: epoch seconds of access-token expiry, or null when absent/unreadable.
+// trevora_exp: epoch seconds of access-token expiry, or null when absent/unreadable.
 export function readSessionExpiry(): number | null {
   if (typeof document === "undefined") return null;
   for (const part of document.cookie.split(";")) {
@@ -30,7 +30,7 @@ export function readSessionExpiry(): number | null {
 
 function isFresh(exp: number | null, staleExp: number | null | undefined): boolean {
   if (exp === null) return false;
-  // The caller's token was rejected (or its timer fired): a changed alba_exp proves someone
+  // The caller's token was rejected (or its timer fired): a changed trevora_exp proves someone
   // renewed it, whatever this clock says. Comparing against local time here would loop under skew.
   if (staleExp !== undefined && staleExp !== null) return exp !== staleExp;
   return exp - Date.now() / 1000 > publicConfig.refreshLeewaySeconds;
@@ -65,7 +65,7 @@ let inflight: Promise<void> | null = null;
 // The single gate for refreshing. Refresh tokens are one-time-use, so concurrent refreshes
 // from several tabs would revoke the whole session: navigator.locks serializes them across
 // tabs, one shared promise dedupes within this tab (and is the fallback without Web Locks).
-// `staleExp`: the alba_exp value seen when a request was rejected with INVALID_TOKEN.
+// `staleExp`: the trevora_exp value seen when a request was rejected with INVALID_TOKEN.
 export function ensureFreshSession(staleExp?: number | null): Promise<void> {
   if (inflight) return inflight;
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
@@ -79,7 +79,7 @@ export function ensureFreshSession(staleExp?: number | null): Promise<void> {
   return p;
 }
 
-// Proactively renews the session `refreshLeewaySeconds` before alba_exp. Returns a stop function.
+// Proactively renews the session `refreshLeewaySeconds` before trevora_exp. Returns a stop function.
 export function startSessionRefresh(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
@@ -94,7 +94,7 @@ export function startSessionRefresh(): () => void {
     );
     timer = setTimeout(() => {
       ensureFreshSession(exp).then(() => {
-        // Unchanged alba_exp after a "successful" refresh: do not spin on it.
+        // Unchanged trevora_exp after a "successful" refresh: do not spin on it.
         if (readSessionExpiry() !== exp) schedule();
       }, () => undefined);
     }, delayMs);

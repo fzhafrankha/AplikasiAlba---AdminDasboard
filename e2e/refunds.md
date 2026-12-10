@@ -37,7 +37,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const { totp } = await import(pathToFileURL(resolve("scripts/totp.mjs")).href);
-const API = process.env.ALBA_API_BASE_URL ?? "http://localhost:8080/api/v1";
+const API = process.env.TREVORA_API_BASE_URL ?? "http://localhost:8080/api/v1";
 const state = JSON.parse(readFileSync(".seed/state.json", "utf8"));
 const RUN = Date.now().toString(36); // unique per run: emails, titles and reasons carry it
 const PRICE = 1500000;
@@ -71,8 +71,8 @@ async function superToken() {
 }
 
 async function newUser(SUPER, role, tag, name) {
-  const email = `qa.${tag}.${RUN}@alba.test`;
-  const password = `Alba-QA-${RUN}-Pw1!`;
+  const email = `qa.${tag}.${RUN}@trevora.test`;
+  const password = `Trevora-QA-${RUN}-Pw1!`;
   const u = await call("POST", "/admin/users", { token: SUPER, body: { role, name, email, password }, expect: 201 });
   const login = await call("POST", "/auth/login", { body: { identifier: email, password } });
   return { id: u.id, name, email, token: login.tokens.access_token };

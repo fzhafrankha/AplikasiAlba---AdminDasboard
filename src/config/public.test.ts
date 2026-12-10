@@ -9,13 +9,13 @@ describe("publicConfig.wsBaseUrl", () => {
   });
 
   it("defaults to the local dev backend", async () => {
-    vi.stubEnv("NEXT_PUBLIC_ALBA_WS_URL", undefined);
+    vi.stubEnv("NEXT_PUBLIC_TREVORA_WS_URL", undefined);
     const { publicConfig } = await import("./public");
     expect(publicConfig.wsBaseUrl).toBe(DEFAULT_WS_URL);
   });
 
-  it("reads NEXT_PUBLIC_ALBA_WS_URL", async () => {
-    vi.stubEnv("NEXT_PUBLIC_ALBA_WS_URL", "wss://api.example.test/api/v1/ws");
+  it("reads NEXT_PUBLIC_TREVORA_WS_URL", async () => {
+    vi.stubEnv("NEXT_PUBLIC_TREVORA_WS_URL", "wss://api.example.test/api/v1/ws");
     const { publicConfig } = await import("./public");
     expect(publicConfig.wsBaseUrl).toBe("wss://api.example.test/api/v1/ws");
   });

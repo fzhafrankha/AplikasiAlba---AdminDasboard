@@ -7,7 +7,7 @@ export const BANK_ACCOUNT = {
   id: "5214e23e-c34e-4896-93bb-4ee59c0a8b35",
   bank_name: "BCA",
   account_number: "1234567890",
-  account_holder: "PT Alba Test",
+  account_holder: "PT Trevora Test",
   currency: "IDR",
   swift_code: null,
   notes: null,

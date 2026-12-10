@@ -73,9 +73,9 @@ describe("query retry policy (Review Focus 3)", () => {
     await screen.findByRole("alert");
     expect(fetchMock).toHaveBeenCalledTimes(1 + publicConfig.queryMaxRetries);
 
-    responses = [Response.json({ success: true, data: { name: "Alba" } })];
+    responses = [Response.json({ success: true, data: { name: "Trevora" } })];
     await user.click(screen.getByRole("button", { name: "Coba lagi" }));
-    await screen.findByText("halo Alba");
+    await screen.findByText("halo Trevora");
     expect(fetchMock).toHaveBeenCalledTimes(1 + publicConfig.queryMaxRetries + 1);
   });
 

@@ -9,19 +9,19 @@ import { totp } from "./totp.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SEED_DIR = join(ROOT, ".seed");
 const STATE_FILE = join(SEED_DIR, "state.json");
-const BACKEND_DIR = process.env.ALBA_BACKEND_DIR ?? join(ROOT, "..", "AplikasiAlba-Backend");
-const API = process.env.ALBA_API_BASE_URL ?? "http://localhost:8080/api/v1";
-const DB_URL = "mysql://alba:alba@127.0.0.1:3306/alba";
+const BACKEND_DIR = process.env.TREVORA_BACKEND_DIR ?? join(ROOT, "..", "AplikasiAlba-Backend");
+const API = process.env.TREVORA_API_BASE_URL ?? "http://localhost:8080/api/v1";
+const DB_URL = "mysql://trevora:trevora@127.0.0.1:3306/trevora";
 
 // Stable local-only fixtures (never used outside this dev machine).
 const ADMIN_ROLES = ["super_admin", "finance", "support", "content", "ops"];
 const adminCreds = (role) => ({
-  email: `${role.replace("_", "-")}@alba.test`,
-  password: `Alba-${role}-Test-2026!`,
+  email: `${role.replace("_", "-")}@trevora.test`,
+  password: `Trevora-${role}-Test-2026!`,
 });
-const TRAVELLER = { email: "traveller@alba.test", password: "Alba-Traveller-2026!", name: "Siti Aminah" };
-const GUIDE = { email: "guide@alba.test", password: "Alba-Guide-2026!!", name: "Alex Tanaka" };
-const BANK = { bank_name: "BCA", account_number: "1234567890", account_holder: "PT Alba Test", currency: "IDR" };
+const TRAVELLER = { email: "traveller@trevora.test", password: "Trevora-Traveller-2026!", name: "Siti Aminah" };
+const GUIDE = { email: "guide@trevora.test", password: "Trevora-Guide-2026!!", name: "Alex Tanaka" };
+const BANK = { bank_name: "BCA", account_number: "1234567890", account_holder: "PT Trevora Test", currency: "IDR" };
 const DEST_NAME = "Tokyo (seed)";
 const SCHEDULE_TITLE = "Tokyo City Tour (seed)";
 const SCHEDULE_PRICE = 1500000;
@@ -105,7 +105,7 @@ async function adminLogin(role) {
     verified = await mfaVerify(r.mfa_token, setup.secret, state.admins[role]);
   } else {
     if (!state.admins[role].totpSecret) {
-      throw new Error(`${role}: TOTP already enrolled but secret missing from ${STATE_FILE}; reset the alba database`);
+      throw new Error(`${role}: TOTP already enrolled but secret missing from ${STATE_FILE}; reset the trevora database`);
     }
     verified = await mfaVerify(r.mfa_token, state.admins[role].totpSecret, state.admins[role]);
   }
@@ -274,7 +274,7 @@ const submitted = await call("GET", "/admin/payments?status=submitted", { token:
 let payment = (submitted ?? []).find((p) => p.booking_id === booking.id);
 if (!payment) {
   if (booking.status !== "pending") {
-    throw new Error(`booking ${booking.id} is ${booking.status} with no submitted payment; reset the alba database to re-seed`);
+    throw new Error(`booking ${booking.id} is ${booking.status} with no submitted payment; reset the trevora database to re-seed`);
   }
   payment = await call("POST", `/bookings/${booking.id}/payment-proofs`, {
     token: TRAV,

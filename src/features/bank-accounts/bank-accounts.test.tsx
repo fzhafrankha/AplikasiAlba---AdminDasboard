@@ -111,7 +111,7 @@ describe("<BankAccountsPage> list", () => {
 
 describe("create", () => {
   async function fill(user: ReturnType<typeof userEvent.setup>, over: Partial<Record<string, string>> = {}): Promise<void> {
-    const v = { bank: "Mandiri", number: "1234 5678 90", holder: "PT Alba", currency: "idr", ...over };
+    const v = { bank: "Mandiri", number: "1234 5678 90", holder: "PT Trevora", currency: "idr", ...over };
     await user.click(await screen.findByRole("button", { name: "Tambah rekening" }));
     if (v.bank) await user.type(screen.getByLabelText("Nama bank"), v.bank);
     if (v.number) await user.type(screen.getByLabelText("Nomor rekening"), v.number);
@@ -144,7 +144,7 @@ describe("create", () => {
     expect(JSON.parse(writes()[0]?.body ?? "{}")).toEqual({
       bank_name: "Mandiri",
       account_number: "1234567890",
-      account_holder: "PT Alba",
+      account_holder: "PT Trevora",
       currency: "IDR",
       display_order: 0,
       is_active: true,
@@ -182,14 +182,14 @@ describe("edit", () => {
     await user.click(within(rowOf("BCA")).getByRole("button", { name: "Ubah" }));
     const holder = screen.getByLabelText("Nama pemilik rekening");
     await user.clear(holder);
-    await user.type(holder, "PT Alba Baru");
+    await user.type(holder, "PT Trevora Baru");
     expect((screen.getByLabelText("Mata uang") as HTMLInputElement).disabled).toBe(true);
     await user.click(screen.getByRole("button", { name: "Simpan" }));
     await screen.findByText("Rekening diperbarui.");
     expect(writes()).toHaveLength(1);
     expect(writes()[0]?.method).toBe("PATCH");
     expect(writes()[0]?.url).toBe(`${LIST_URL}/${IDR.id}`);
-    expect(JSON.parse(writes()[0]?.body ?? "{}")).toEqual({ account_holder: "PT Alba Baru" });
+    expect(JSON.parse(writes()[0]?.body ?? "{}")).toEqual({ account_holder: "PT Trevora Baru" });
   });
 
   it("does not send a request when nothing changed", async () => {

@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Alba Admin",
-  description: "Dasbor admin Alba",
+  title: "Trevora Admin",
+  description: "Dasbor admin Trevora",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

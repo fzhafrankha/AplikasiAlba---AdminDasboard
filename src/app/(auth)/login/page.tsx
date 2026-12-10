@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { LoginForm } from "@/features/auth/login-form";
 
-export const metadata: Metadata = { title: "Masuk | Alba Admin" };
+export const metadata: Metadata = { title: "Masuk | Trevora Admin" };
 
 export default function LoginPage(): React.JSX.Element {
   return (

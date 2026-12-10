@@ -31,45 +31,45 @@ describe("setTokens", () => {
     setTokens(res, TOKENS);
     const c = cookies(res);
 
-    expect(c.alba_at).toContain("alba_at=access.jwt.value");
-    expect(c.alba_at).toContain("HttpOnly");
-    expect(c.alba_at).toContain("SameSite=Strict");
-    expect(c.alba_at).toContain("Secure");
-    expect(c.alba_at).toContain("Path=/;");
+    expect(c.trevora_at).toContain("trevora_at=access.jwt.value");
+    expect(c.trevora_at).toContain("HttpOnly");
+    expect(c.trevora_at).toContain("SameSite=Strict");
+    expect(c.trevora_at).toContain("Secure");
+    expect(c.trevora_at).toContain("Path=/;");
 
-    expect(c.alba_rt).toContain("HttpOnly");
-    expect(c.alba_rt).toContain("SameSite=Strict");
-    expect(c.alba_rt).toContain("Path=/api/auth");
+    expect(c.trevora_rt).toContain("HttpOnly");
+    expect(c.trevora_rt).toContain("SameSite=Strict");
+    expect(c.trevora_rt).toContain("Path=/api/auth");
 
-    expect(c.alba_exp).toContain(`alba_exp=${Date.parse(AT_EXP) / 1000}`);
-    expect(c.alba_exp).not.toContain("HttpOnly");
-    expect(c.alba_exp).toContain("SameSite=Strict");
+    expect(c.trevora_exp).toContain(`trevora_exp=${Date.parse(AT_EXP) / 1000}`);
+    expect(c.trevora_exp).not.toContain("HttpOnly");
+    expect(c.trevora_exp).toContain("SameSite=Strict");
   });
 
   it("derives Max-Age from the refresh token expiry and never goes negative", () => {
     const res = new Response(null);
     setTokens(res, TOKENS);
-    const maxAge = Number(/Max-Age=(\d+)/.exec(cookies(res).alba_rt)?.[1]);
+    const maxAge = Number(/Max-Age=(\d+)/.exec(cookies(res).trevora_rt)?.[1]);
     const expected = (Date.parse(RT_EXP) - Date.now()) / 1000;
     expect(Math.abs(maxAge - expected)).toBeLessThan(5);
 
     const past = new Response(null);
     setTokens(past, { ...TOKENS, refresh_token_expires_at: "2000-01-01T00:00:00Z" });
-    expect(cookies(past).alba_rt).toContain("Max-Age=0");
+    expect(cookies(past).trevora_rt).toContain("Max-Age=0");
   });
 
   it("drops Secure only for plain http://localhost", () => {
     const local = new Response(null);
     setTokens(local, TOKENS, new Request("http://localhost:3000/api/auth/refresh"));
-    expect(cookies(local).alba_at).not.toContain("Secure");
+    expect(cookies(local).trevora_at).not.toContain("Secure");
 
     const prod = new Response(null);
     setTokens(prod, TOKENS, new Request("https://admin.example.com/api/auth/refresh"));
-    expect(cookies(prod).alba_at).toContain("Secure");
+    expect(cookies(prod).trevora_at).toContain("Secure");
 
     const lan = new Response(null);
     setTokens(lan, TOKENS, new Request("http://192.168.1.5:3000/api/auth/refresh"));
-    expect(cookies(lan).alba_at).toContain("Secure");
+    expect(cookies(lan).trevora_at).toContain("Secure");
   });
 
   it("rejects an unparseable expiry", () => {
@@ -84,20 +84,20 @@ describe("clearSession", () => {
     const res = new Response(null);
     clearSession(res);
     const c = cookies(res);
-    expect(Object.keys(c).sort()).toEqual(["alba_at", "alba_exp", "alba_mfa", "alba_rt"]);
+    expect(Object.keys(c).sort()).toEqual(["trevora_at", "trevora_exp", "trevora_mfa", "trevora_rt"]);
     for (const line of Object.values(c)) {
-      expect(line).toMatch(/^alba_\w+=;/);
+      expect(line).toMatch(/^trevora_\w+=;/);
       expect(line).toContain("Max-Age=0");
     }
-    expect(c.alba_rt).toContain("Path=/api/auth");
-    expect(c.alba_at).toContain("Path=/;");
+    expect(c.trevora_rt).toContain("Path=/api/auth");
+    expect(c.trevora_at).toContain("Path=/;");
   });
 });
 
 describe("read tokens", () => {
   it("reads named cookies from the Cookie header", () => {
     const req = new Request("http://localhost/x", {
-      headers: { cookie: "foo=1; alba_at=AT; alba_rt=RT; alba_exp=5" },
+      headers: { cookie: "foo=1; trevora_at=AT; trevora_rt=RT; trevora_exp=5" },
     });
     expect(readAccessToken(req)).toBe("AT");
     expect(readRefreshToken(req)).toBe("RT");
@@ -105,7 +105,7 @@ describe("read tokens", () => {
 
   it("returns null when absent or empty", () => {
     expect(readAccessToken(new Request("http://localhost/x"))).toBeNull();
-    const empty = new Request("http://localhost/x", { headers: { cookie: "alba_at=; xalba_rt=1" } });
+    const empty = new Request("http://localhost/x", { headers: { cookie: "trevora_at=; xtrevora_rt=1" } });
     expect(readAccessToken(empty)).toBeNull();
     expect(readRefreshToken(empty)).toBeNull();
   });
@@ -116,7 +116,7 @@ describe("mfa cookie", () => {
     const res = new Response(null);
     setMfaToken(res, "mfa.jwt");
     const [line] = res.headers.getSetCookie();
-    expect(line).toContain("alba_mfa=mfa.jwt");
+    expect(line).toContain("trevora_mfa=mfa.jwt");
     expect(line).toContain("Path=/api/auth");
     expect(line).toContain("Max-Age=300");
     expect(line).toContain("HttpOnly");
@@ -124,7 +124,7 @@ describe("mfa cookie", () => {
     expect(line).toContain("Secure");
   });
 
-  it("setMfaToken and clearMfaToken use the same Path/attributes as clearSession's alba_mfa", () => {
+  it("setMfaToken and clearMfaToken use the same Path/attributes as clearSession's trevora_mfa", () => {
     const set = new Response(null);
     setMfaToken(set, "t");
     const cleared = new Response(null);
@@ -132,13 +132,13 @@ describe("mfa cookie", () => {
     const session = new Response(null);
     clearSession(session);
     const attrs = (line: string): string[] => line.split("; ").slice(1).filter((a) => !a.startsWith("Max-Age"));
-    const fromSession = session.headers.getSetCookie().find((c) => c.startsWith("alba_mfa="));
+    const fromSession = session.headers.getSetCookie().find((c) => c.startsWith("trevora_mfa="));
     expect(attrs(set.headers.getSetCookie()[0])).toEqual(attrs(fromSession ?? ""));
     expect(cleared.headers.getSetCookie()[0]).toBe(fromSession);
   });
 
   it("readMfaToken reads the cookie", () => {
-    expect(readMfaToken(new Request("http://x", { headers: { cookie: "a=b; alba_mfa=tok" } }))).toBe("tok");
+    expect(readMfaToken(new Request("http://x", { headers: { cookie: "a=b; trevora_mfa=tok" } }))).toBe("tok");
     expect(readMfaToken(new Request("http://x"))).toBeNull();
   });
 });
