@@ -21,13 +21,15 @@ const UNSET_API_HOST_SUFFIX = ".invalid";
 
 // Paths relative to /api/v1, matched against the normalized path (no leading or
 // trailing slash, no "." / ".." / empty segments). Anything not listed is a 404.
-// auth/* is deliberately absent: login/refresh/logout have their own routes.
+// auth/* is deliberately absent: those calls have their own routes under app/api/auth.
 const BFF_ALLOWLIST: readonly AllowRule[] = [
   ...(["GET", "POST", "PATCH", "PUT", "DELETE"] as const).map((method) => ({
     method,
     pattern: /^admin\/.+$/,
   })),
   { method: "GET", pattern: /^me$/ },
+  // The admin's own name (account page).
+  { method: "PATCH", pattern: /^me$/ },
   { method: "POST", pattern: /^uploads\/presign$/ },
   { method: "GET", pattern: /^bookings\/[^/]+$/ },
   { method: "POST", pattern: /^bookings\/[^/]+\/cancel$/ },

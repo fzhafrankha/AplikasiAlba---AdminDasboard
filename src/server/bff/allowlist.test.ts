@@ -15,6 +15,7 @@ describe("isAllowed", () => {
     ["PUT", "admin/settings/x"],
     ["DELETE", "admin/users/1"],
     ["GET", "me"],
+    ["PATCH", "me"],
     ["POST", "uploads/presign"],
     ["GET", "bookings/abc"],
     ["POST", "bookings/abc/cancel"],

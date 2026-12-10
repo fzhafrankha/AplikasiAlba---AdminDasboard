@@ -89,7 +89,8 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
   }, [attempt]);
 
   const reload = useCallback((): void => {
-    setState(LOADING);
+    // A ready session stays on screen while it is re-read, so the page is not unmounted.
+    setState((current) => (current.status === "ready" ? current : LOADING));
     setAttempt((n) => n + 1);
   }, []);
 

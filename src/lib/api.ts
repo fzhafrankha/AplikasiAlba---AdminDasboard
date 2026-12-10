@@ -23,6 +23,11 @@ function defaultRedirectToLogin(): void {
 
 let redirectToLogin: () => void = defaultRedirectToLogin;
 
+// For pages that have just ended the session themselves.
+export function goToLogin(): void {
+  redirectToLogin();
+}
+
 // Lets the app shell (and tests) replace how a dead session is handled.
 export function setRedirectToLogin(fn: () => void): void {
   redirectToLogin = fn;

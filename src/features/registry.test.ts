@@ -18,14 +18,14 @@ function idsFor(perms: readonly Permission[]): string[] {
 }
 
 describe("feature registry", () => {
-  it("has the 17 areas with unique ids and hrefs matching their id", () => {
-    expect(features).toHaveLength(17);
-    expect(new Set(features.map((f) => f.id)).size).toBe(17);
+  it("has the 18 areas with unique ids and hrefs matching their id", () => {
+    expect(features).toHaveLength(18);
+    expect(new Set(features.map((f) => f.id)).size).toBe(18);
     for (const f of features) expect(f.href).toBe(`/${f.id}`);
   });
 
-  it("super_admin sees all 17", () => {
-    expect(idsFor(ALL_PERMISSIONS)).toHaveLength(17);
+  it("super_admin sees all 18", () => {
+    expect(idsFor(ALL_PERMISSIONS)).toHaveLength(18);
   });
 
   it("finance sees the money areas and not catalog, visa or broadcasts", () => {
@@ -43,7 +43,7 @@ describe("feature registry", () => {
   });
 
   it("an admin without any permission still sees overview and settings only", () => {
-    expect(idsFor([])).toEqual(["overview", "settings"]);
+    expect(idsFor([])).toEqual(["overview", "settings", "account"]);
   });
 
   it("every area has a stub feature component and a route page", () => {
@@ -73,6 +73,7 @@ const EXPECTED_ANY_OF: Record<string, readonly Permission[] | "all"> = {
   catalog: ["catalog.write"],
   visa: ["visa.read"],
   settings: "all",
+  account: "all",
   audit: ["audit.read"],
 };
 
@@ -81,7 +82,7 @@ describe("permission map", () => {
     expect(features.find((f) => f.id === id)?.anyOf).toEqual(anyOf);
   });
 
-  it("covers exactly the 17 areas", () => {
+  it("covers exactly the 18 areas", () => {
     expect(Object.keys(EXPECTED_ANY_OF).sort()).toEqual(features.map((f) => f.id).sort());
   });
 });

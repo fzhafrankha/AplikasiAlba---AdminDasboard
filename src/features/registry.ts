@@ -17,6 +17,7 @@ import { manifest as catalog } from "./catalog/manifest";
 import { manifest as visa } from "./visa/manifest";
 import { manifest as settings } from "./settings/manifest";
 import { manifest as audit } from "./audit/manifest";
+import { manifest as account } from "./account/manifest";
 import type { FeatureGroup, FeatureManifest } from "./types";
 
 export type { FeatureGroup, FeatureManifest } from "./types";
@@ -40,6 +41,7 @@ export const features: FeatureManifest[] = [
   visa,
   settings,
   audit,
+  account,
 ];
 
 export const FEATURE_GROUPS: readonly { id: FeatureGroup; label: string }[] = [
