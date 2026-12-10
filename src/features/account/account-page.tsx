@@ -147,7 +147,7 @@ function PasswordForm(): React.JSX.Element {
       }}
     >
       <h2 className="font-semibold">Ganti kata sandi</h2>
-      <p className="text-sm text-muted-foreground">Setelah diganti, semua perangkat keluar dan Anda harus masuk lagi.</p>
+      <p className="text-sm text-muted-foreground">Setelah diganti, Anda harus masuk lagi. Perangkat lain keluar paling lambat 15 menit kemudian.</p>
       {field("current", "Kata sandi saat ini", "current-password")}
       {field("next", "Kata sandi baru", "new-password")}
       {field("again", "Ulangi kata sandi baru", "new-password")}
@@ -181,7 +181,7 @@ function SessionsCard(): React.JSX.Element {
       <p className="text-sm text-muted-foreground">Verifikasi dua langkah (TOTP) wajib dan aktif untuk akun admin.</p>
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm">Semua perangkat, termasuk ini, akan keluar.</p>
+          <p className="text-sm">Perangkat ini keluar sekarang, perangkat lain paling lambat 15 menit lagi.</p>
           <Button type="button" variant="destructive" disabled={pending} onClick={() => void run()}>
             Ya, keluarkan semua
           </Button>
