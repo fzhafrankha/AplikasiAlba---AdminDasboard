@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -103,6 +104,9 @@ export function LoginForm(): React.JSX.Element {
             <Button type="submit" disabled={!hydrated || isSubmitting}>
               Masuk
             </Button>
+            <Link href="/forgot-password" className="text-center text-sm underline">
+              Lupa kata sandi?
+            </Link>
           </form>
         ) : step.kind === "setup" ? (
           <TotpSetup

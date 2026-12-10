@@ -12,6 +12,10 @@ export const publicConfig = {
   // Lifetime of the trevora_mfa cookie: matches the backend's 5-minute mfa_token.
   mfaCookieMaxAgeSeconds: 300,
   totpCodeLength: 6,
+  // The reset code and password limits the backend enforces.
+  otpCodeLength: 6,
+  passwordMinLength: 8,
+  passwordMaxLength: 72,
   // Data fetching defaults (react-query). Backend 4xx never retries; 5xx/network retries this many times.
   queryStaleTimeMs: 30000,
   queryGcTimeMs: 300000,

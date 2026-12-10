@@ -170,3 +170,10 @@ describe("login flow", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 });
+
+describe("forgot password link", () => {
+  it("points from the login form to /forgot-password", () => {
+    render(<LoginForm />);
+    expect(screen.getByRole("link", { name: "Lupa kata sandi?" }).getAttribute("href")).toBe("/forgot-password");
+  });
+});

@@ -15,6 +15,22 @@ export const mfaCodeSchema = z.object({
 });
 export type MfaCodeValues = z.infer<typeof mfaCodeSchema>;
 
+export const forgotSchema = z.object({
+  email: z.string().trim().pipe(z.email("Email tidak valid")),
+});
+export type ForgotValues = z.infer<typeof forgotSchema>;
+
+export const resetSchema = z.object({
+  code: z
+    .string()
+    .regex(new RegExp(`^\\d{${publicConfig.otpCodeLength}}$`), `Kode harus ${publicConfig.otpCodeLength} digit angka`),
+  new_password: z
+    .string()
+    .min(publicConfig.passwordMinLength, `Minimal ${publicConfig.passwordMinLength} karakter`)
+    .max(publicConfig.passwordMaxLength, `Maksimal ${publicConfig.passwordMaxLength} karakter`),
+});
+export type ResetValues = z.infer<typeof resetSchema>;
+
 export const loginResultSchema = z.object({
   data: z.object({ mfa_required: z.boolean(), mfa_setup_required: z.boolean() }),
 });
